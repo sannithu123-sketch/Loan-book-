@@ -658,10 +658,11 @@ function openLoanForm(loanId, custId) {
   $("#principal").addEventListener("input", recalc); $("#rate").addEventListener("input", () => { touched.total = false; recalc(); }); $("#count").addEventListener("input", recalc);
   $("#f").onsubmit = e => { e.preventDefault();
     const data = { type: $("#type").value, no: $("#no").value.trim(), principal: +$("#principal").value, total: +$("#total").value, count: Math.round(+$("#count").value), installment: +$("#inst").value, startDate: $("#start").value, skipSun: $("#skipSun").checked, note: $("#note").value.trim() };
+    const custVal = loanId ? "" : $("#cust").value;
     closeModal();
     if (loanId) { fire(db.doc("loans/" + loanId).update(data), "Loan saved"); setTimeout(() => openLoan(loanId), 150); }
     else {
-      data.customerId = $("#cust").value; data.centerId = S.customers[data.customerId]?.centerId || ""; data.pay = {};
+      data.customerId = custVal; data.centerId = S.customers[data.customerId]?.centerId || ""; data.pay = {};
       const ref = db.collection("loans").doc(); fire(ref.set(data), "Loan saved");
       let tries = 0; const wait = setInterval(() => { if (S.loans[ref.id] || ++tries > 30) { clearInterval(wait); if (S.loans[ref.id]) openLoan(ref.id); } }, 100);
     }
