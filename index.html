@@ -685,7 +685,15 @@ function openLoan(id) {
     </tbody></table></div>`);
 }
 
-function openCollect(id, date) {
+function openVoidConfirm(id, pid) {
+  const l = S.loans[id], p = l && (l.pay || {})[pid]; if (!p || !isAdmin()) return;
+  openModal("Void this repayment?", `<div style="display:grid;gap:14px">
+    <div><b>${money(p.amt)}</b> on ${esc(fmtShort(p.date))}<br><span class="muted">${esc(custName(l.customerId))} · ${esc(l.no)}</span></div>
+    <div class="note">A voided repayment no longer counts. The balance will go UP by ${money(p.amt)}. Use this only to correct a mistake.</div>
+    <div class="actions"><button data-act="openLoan" data-id="${esc(id)}">No, go back</button><button class="danger" data-act="doVoid" data-id="${esc(id)}" data-pid="${esc(pid)}">Yes, void it</button></div></div>`);
+}
+
+function openCollect(id, date, fromLoan) {
   if (!canWrite()) return;
   const l = S.loans[id]; if (!l) return;
   const c = calc(l, date || todayISO());
@@ -698,7 +706,11 @@ function openCollect(id, date) {
   $("#f").onsubmit = e => { e.preventDefault();
     const amt = +$("#amt").value, by = $("#by").value.trim(); store.set("collector", by);
     const entry = { amt, date: $("#date").value, ts: Date.now(), by, uid: ME.user.uid }; const note = $("#note").value.trim(); if (note) entry.note = note;
-    fire(db.doc("loans/" + id).update({ ["pay." + "p" + uid()]: entry }), "Saved " + money(amt)); closeModal();
+    const today = todayISO();
+    const newBal = Math.max(0, l.total - (calc(l, today).paid + (entry.date <= today ? amt : 0)));
+    const msg = entry.date <= today ? `Saved ${money(amt)}. Balance now ${money(newBal)}` : `Saved ${money(amt)}. Counts from ${fmtShort(entry.date)}`;
+    fire(db.doc("loans/" + id).update({ ["pay." + "p" + uid()]: entry }), msg); closeModal();
+    if (fromLoan) setTimeout(() => openLoan(id), 200);
   };
 }
 
@@ -710,7 +722,7 @@ document.addEventListener("click", e => {
   const acts = {
     close: closeModal,
     signout: () => auth.signOut(),
-    openLoan: () => openLoan(id), collect: () => openCollect(id, t.dataset.date),
+    openLoan: () => openLoan(id), collect: () => openCollect(id, t.dataset.date, !!t.closest("#modal")),
     newLoan: () => openLoanForm(null, id), editLoan: () => openLoanForm(id),
     newCust: () => openCustForm(null), editCust: () => openCustForm(id), openCust: () => openCust(id),
     newCenter: () => openCenterForm(null), editCenter: () => openCenterForm(id),
@@ -722,11 +734,11 @@ document.addEventListener("click", e => {
     delLoan: () => {
       const l = S.loans[id];
       if (pays(l).some(p => !p.void)) { toast("Void all repayments first"); return; }
-      if (!t.dataset.armed) { t.dataset.armed = 1; t.textContent = "Confirm delete"; return; }
+      if (!t.dataset.armed) { t.dataset.armed = 1; t.textContent = "Tap again to delete"; setTimeout(() => { if (t.isConnected) { delete t.dataset.armed; t.textContent = "Delete loan"; } }, 3000); return; }
       fire(db.doc("loans/" + id).delete(), "Loan deleted"); closeModal();
     },
-    voidPay: () => {
-      if (!t.dataset.armed) { t.dataset.armed = 1; t.textContent = "Confirm"; return; }
+    voidPay: () => openVoidConfirm(id, t.dataset.pid),
+    doVoid: () => {
       fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
       setTimeout(() => openLoan(id), 150);
     },
