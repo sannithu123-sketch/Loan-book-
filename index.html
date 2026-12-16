@@ -100,6 +100,7 @@ tfoot td{font-weight:700;background:var(--surface2)}
 .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:80;font-weight:600;max-width:90vw;text-align:center}
 .note{font-size:12px;color:var(--muted)}
+a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:nowrap;display:inline-block;padding:6px 0}
 .banner{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:6px;margin-bottom:10px;font-weight:600}
 .authbox{max-width:380px;margin:8vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px;box-shadow:var(--shadow)}
 .authbox .err{color:var(--bad);font-weight:600;min-height:1.2em}
@@ -158,6 +159,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 /* ============ helpers ============ */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tel = ph => { const raw = String(ph || "").trim(); const num = raw.replace(/[^\d+]/g, ""); return num.length >= 7 ? `<a class="tel" href="tel:${esc(num)}">&#9742; ${esc(raw)}</a>` : esc(raw); };
 const p2 = n => String(n).padStart(2, "0");
 const fmt = n => Math.round(n || 0).toLocaleString("en-US");
 const money = n => "LKR " + fmt(n);
@@ -507,7 +509,7 @@ function viewCustomers() { return {
         return { id, c, n: mine.length, bal: sum(mine.map(x => x.c.balance)), arr: sum(mine.map(x => x.c.arrears)) };
       });
     res.innerHTML = `<div class="tbl"><table><thead><tr><th>Customer</th><th>Center</th><th>Phone</th><th class="num">Active loans</th><th class="num">Balance</th><th class="num">Arrears</th></tr></thead><tbody>
-      ${rows.length ? rows.map(r => `<tr data-act="openCust" data-id="${esc(r.id)}"><td>${esc(r.c.name)}<span class="sub">${esc(r.c.no || "")} ${esc(r.c.nic || "")}</span></td><td>${esc(centerName(r.c.centerId))}${r.c.group ? `<span class="sub">Group ${esc(r.c.group)}</span>` : ""}</td><td>${esc(r.c.phone || "")}</td><td class="num">${r.n}</td><td class="num">${fmt(r.bal)}</td><td class="num">${red(r.arr)}</td></tr>`).join("") : `<tr><td colspan="6">${empty("No customers yet")}</td></tr>`}
+      ${rows.length ? rows.map(r => `<tr data-act="openCust" data-id="${esc(r.id)}"><td>${esc(r.c.name)}<span class="sub">${esc(r.c.no || "")} ${esc(r.c.nic || "")}</span></td><td>${esc(centerName(r.c.centerId))}${r.c.group ? `<span class="sub">Group ${esc(r.c.group)}</span>` : ""}</td><td>${tel(r.c.phone)}</td><td class="num">${r.n}</td><td class="num">${fmt(r.bal)}</td><td class="num">${red(r.arr)}</td></tr>`).join("") : `<tr><td colspan="6">${empty("No customers yet")}</td></tr>`}
       </tbody></table></div>`;
   }
 }; }
@@ -552,7 +554,7 @@ function viewReports() { return {
     const np = this.npRows(), groups = {};
     np.forEach(x => (groups[centerOf(x.l)] ||= []).push(x));
     $("#np").innerHTML = np.length ? Object.entries(groups).map(([cid, g]) => `<div class="tbl" style="margin-bottom:10px"><table><thead><tr><th>${esc(centerName(cid))}</th><th class="num">Missed</th><th class="num">Arrears</th><th class="num">Balance</th><th>Last paid</th></tr></thead><tbody>
-      ${g.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} ${esc(S.customers[x.l.customerId]?.phone || "")}</span></td><td class="num">${x.c.missed}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${fmt(x.c.balance)}</td><td>${x.c.lastPaid ? esc(fmtShort(x.c.lastPaid)) : "Never"}</td></tr>`).join("")}
+      ${g.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} ${tel(S.customers[x.l.customerId]?.phone)}</span></td><td class="num">${x.c.missed}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${fmt(x.c.balance)}</td><td>${x.c.lastPaid ? esc(fmtShort(x.c.lastPaid)) : "Never"}</td></tr>`).join("")}
       </tbody><tfoot><tr><td>${g.length} loans</td><td></td><td class="num">${fmt(sum(g.map(x => x.c.arrears)))}</td><td class="num">${fmt(sum(g.map(x => x.c.balance)))}</td><td></td></tr></tfoot></table></div>`).join("")
       + `<div class="note">Total arrears ${money(sum(np.map(x => x.c.arrears)))} across ${np.length} loans</div>` : empty("No arrears on this date");
     const rr = this.rangeRows();
@@ -564,7 +566,7 @@ function viewReports() { return {
 
 /* ============ staff (admin only) ============ */
 function viewStaff() { return {
-  mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: record repayments, add customers and loans. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
+  mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: view customers and balances, add customers and loans, record repayments. Cannot edit, delete or void. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
   update() {
     const res = $("#res"); if (!res) return;
     if (res.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
@@ -601,7 +603,7 @@ function openCenterForm(id) {
 }
 
 function openCustForm(id, centerId) {
-  if (!canWrite()) return;
+  if (!canWrite() || (id && !isAdmin())) return;
   const c = id ? S.customers[id] : { centerId: centerId || F.customers.center || "" };
   openModal(id ? "Edit customer" : "New customer", `<form id="f" style="display:grid;gap:13px">
     ${fld("Full name", "name", c.name, "required")}
@@ -620,11 +622,11 @@ function openCustForm(id, centerId) {
 function openCust(id) {
   const c = S.customers[id]; if (!c) return; const t = todayISO();
   const ls = loansArr().filter(l => l.customerId === id).map(l => ({ l, c: calc(l, t) }));
-  openModal(c.name, `<div class="kv"><div><span>Customer no.</span><b>${esc(c.no || "-")}</b></div><div><span>NIC</span><b>${esc(c.nic || "-")}</b></div><div><span>Phone</span><b>${esc(c.phone || "-")}</b></div><div><span>Center</span><b>${esc(centerName(c.centerId))}</b></div></div>
+  openModal(c.name, `<div class="kv"><div><span>Customer no.</span><b>${esc(c.no || "-")}</b></div><div><span>NIC</span><b>${esc(c.nic || "-")}</b></div><div><span>Phone</span><b>${c.phone ? tel(c.phone) : "-"}</b></div><div><span>Center</span><b>${esc(centerName(c.centerId))}</b></div></div>
     ${c.address ? `<div class="muted">${esc(c.address)}</div>` : ""}
     <div class="tbl"><table><thead><tr><th>Loan</th><th class="num">Balance</th><th>Status</th></tr></thead><tbody>
     ${ls.length ? ls.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(x.l.no)}<span class="sub">${x.l.type === "daily" ? "Daily" : "Weekly"} · ${esc(fmtShort(x.l.startDate))}</span></td><td class="num">${fmt(x.c.balance)}</td><td>${chip(x.c.state)}</td></tr>`).join("") : `<tr><td colspan="3">${empty("No loans yet")}</td></tr>`}</tbody></table></div>
-    <div class="actions"><button data-act="editCust" data-id="${esc(id)}" ${wBtn()}>Edit</button><button class="primary" data-act="newLoan" data-id="${esc(id)}" ${wBtn()}>New loan</button></div>`);
+    <div class="actions">${isAdmin() ? `<button data-act="editCust" data-id="${esc(id)}">Edit</button>` : ""}<button class="primary" data-act="newLoan" data-id="${esc(id)}" ${wBtn()}>New loan</button></div>`);
 }
 
 function openLoanForm(loanId, custId) {
@@ -675,7 +677,7 @@ function openLoan(id) {
   const ps = pays(l).sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));
   const live = ps.filter(p => !p.void);
   openModal(`${l.no} · ${cu.name || "Unknown"}`, `
-    <div>${chip(c.state)} <span class="muted">${l.type === "daily" ? "Daily" : "Weekly"} loan · ${esc(centerName(centerOf(l)))} · ${esc(cu.phone || "")}</span></div>
+    <div>${chip(c.state)} <span class="muted">${l.type === "daily" ? "Daily" : "Weekly"} loan · ${esc(centerName(centerOf(l)))} · ${tel(cu.phone)}</span></div>
     <div class="kv"><div><span>Given</span><b>${fmt(l.principal)}</b></div><div><span>Total to repay</span><b>${fmt(l.total)}</b></div><div><span>Paid</span><b>${fmt(c.paid)}</b></div><div><span>Balance</span><b>${fmt(c.balance)}</b></div>
     <div><span>Arrears</span><b style="${c.arrears ? "color:var(--bad)" : ""}">${fmt(c.arrears)}</b></div><div><span>Installment</span><b>${fmt(l.installment)}</b></div><div><span>Started</span><b>${esc(fmtShort(l.startDate))}</b></div><div><span>Ends</span><b>${esc(fmtShort(lastDue(l)))}</b></div></div>
     <div class="note">${c.due} of ${l.count} installments due so far${c.missed ? `, ${c.missed} missed` : ""}.${l.note ? " " + esc(l.note) : ""}</div>
@@ -716,6 +718,7 @@ function openCollect(id, date, fromLoan) {
 
 /* ============ actions ============ */
 document.addEventListener("click", e => {
+  if (e.target.closest("a.tel")) return;
   const t = e.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act, id = t.dataset.id;
   const go = (view, patch) => { Object.assign(F[view], patch); location.hash = view; if (current === view) route(); };
