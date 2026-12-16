@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a4fc4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Loan Book</title>
+<style>
+:root{
+  --bg:#f3f4f7; --surface:#ffffff; --surface2:#eceef3; --line:#d9dce5;
+  --fg:#161a25; --muted:#586075;
+  --accent:#2a4fc4; --accent-fg:#ffffff; --accent-soft:#e1e7fa;
+  --good:#17803d; --good-soft:#dcf2e3; --warn:#9a5700; --warn-soft:#fbe9c6; --bad:#bd2430; --bad-soft:#fadede;
+  --shadow:0 12px 40px rgba(20,26,45,.18);
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e1321; --surface:#161d30; --surface2:#1e2742; --line:#2b3556;
+    --fg:#e8ebf4; --muted:#9aa3bb;
+    --accent:#86a2ff; --accent-fg:#0e1321; --accent-soft:#222f5c;
+    --good:#5fd08b; --good-soft:#12321f; --warn:#f2b865; --warn-soft:#3b2b0d; --bad:#ff8f96; --bad-soft:#3e161b;
+    --shadow:0 12px 40px rgba(0,0,0,.55); color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--f);padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px));padding-block:max(12px,env(safe-area-inset-top,0px)) 48px}
+.wrap{max-width:1100px;margin:0 auto}
+h1,h2,h3{margin:0;font-weight:700}
+h1{font-size:21px}
+h2{font-size:16px}
+.muted{color:var(--muted)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.sync{padding:2px 10px;border-radius:99px;font-weight:600;font-size:12px;white-space:nowrap}
+.sync.ok{background:var(--good-soft);color:var(--good)}
+.sync.wait{background:var(--warn-soft);color:var(--warn)}
+.sync.off{background:var(--bad-soft);color:var(--bad)}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:14px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{padding:10px 13px;color:var(--muted);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px}
+.bar .grow{flex:1 1 170px;min-width:0}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600;min-width:0}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px;width:100%;min-width:0}
+input:focus,select:focus{border-color:var(--accent)}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px;min-height:40px;font-weight:600}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.sm{padding:4px 10px;min-height:32px;font-size:13px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:11px 13px;min-width:0}
+.tile .k{font-size:12px;color:var(--muted);font-weight:600}
+.tile .v{font-size:21px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tile .s{font-size:12px;color:var(--muted);margin-top:2px}
+.tile.alert .v{color:var(--bad)}
+section.block{margin-bottom:20px}
+section.block>h2{margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:9px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;font-weight:700;color:var(--muted);background:var(--surface2);white-space:nowrap}
+th.num{text-align:right}
+tr:last-child td{border-bottom:0}
+tbody tr[data-act]{cursor:pointer}
+tfoot td{font-weight:700;background:var(--surface2)}
+.sub{display:block;font-size:12px;color:var(--muted)}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip.ok{background:var(--good-soft);color:var(--good)}
+.chip.behind{background:var(--warn-soft);color:var(--warn)}
+.chip.overdue{background:var(--bad-soft);color:var(--bad)}
+.chip.settled{background:var(--surface2);color:var(--muted)}
+.chip.due{background:var(--accent-soft);color:var(--accent)}
+.empty{padding:26px 14px;text-align:center;color:var(--muted)}
+.spark{display:flex;align-items:flex-end;gap:4px;height:120px;padding:8px 10px 0;background:var(--surface);border:1px solid var(--line);border-radius:8px;position:relative}
+.spark .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.spark .b{width:100%;background:var(--accent);border-radius:3px 3px 0 0;min-height:1px;opacity:.85}
+.spark .col.today .b{opacity:1}
+.spark .l{font-size:10px;color:var(--muted);padding:3px 0}
+.spark .max{position:absolute;top:4px;left:10px;font-size:11px;color:var(--muted)}
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(10,14,26,.55);display:flex;justify-content:center;align-items:flex-start;overflow-y:auto;padding:max(14px,env(safe-area-inset-top,0px)) 12px 24px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);width:100%;max-width:640px;margin-top:3vh}
+.panel>header{padding:13px 15px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.panel .body{padding:15px;display:grid;gap:13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:480px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}
+.kv div{background:var(--surface2);border-radius:6px;padding:8px 10px;min-width:0}
+.kv b{display:block;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kv span{font-size:12px;color:var(--muted)}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:80;font-weight:600;max-width:90vw;text-align:center}
+.note{font-size:12px;color:var(--muted)}
+.banner{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:6px;margin-bottom:10px;font-weight:600}
+.authbox{max-width:380px;margin:8vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px;box-shadow:var(--shadow)}
+.authbox .err{color:var(--bad);font-weight:600;min-height:1.2em}
+.link{background:none;border:0;color:var(--accent);padding:4px;min-height:0;text-decoration:underline;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="auth" hidden></div>
+  <div id="app" hidden>
+    <header class="top">
+      <h1>Loan Book</h1>
+      <div class="who"><span class="sync ok" id="sync">Synced</span><span id="me" class="muted"></span><button class="sm" data-act="signout">Sign out</button></div>
+    </header>
+    <nav id="nav" aria-label="Sections">
+      <a href="#dashboard" data-v="dashboard">Dashboard</a>
+      <a href="#collections" data-v="collections">Collections</a>
+      <a href="#loans" data-v="loans">Loans</a>
+      <a href="#customers" data-v="customers">Customers</a>
+      <a href="#centers" data-v="centers">Centers</a>
+      <a href="#reports" data-v="reports">Reports</a>
+      <a href="#staff" data-v="staff" id="staffTab" hidden>Staff</a>
+    </nav>
+    <div id="banner"></div>
+    <main id="view"></main>
+  </div>
+</div>
+<div class="sheet" id="modal" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <header><h2 id="mTitle"></h2><button class="sm" data-act="close" aria-label="Close">Close</button></header>
+    <div class="body" id="mBody"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="firebase-app-compat.js"></script>
+<script src="firebase-auth-compat.js"></script>
+<script src="firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+/* ============ Firebase ============ */
+const firebaseConfig = {
+  apiKey: "AIzaSyCGdeESO62hxwMQcr1Q7hHW__4FXBurh8A",
+  authDomain: "loan-book-49296.firebaseapp.com",
+  projectId: "loan-book-49296",
+  storageBucket: "loan-book-49296.firebasestorage.app",
+  messagingSenderId: "845766764802",
+  appId: "1:845766764802:web:f29543e1824bcf130d7a1b"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn("Offline storage unavailable:", e.code));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ============ helpers ============ */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const p2 = n => String(n).padStart(2, "0");
+const fmt = n => Math.round(n || 0).toLocaleString("en-US");
+const money = n => "LKR " + fmt(n);
+const sum = a => a.reduce((t, x) => t + x, 0);
+const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); };
+const dn = s => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+const dow = n => (n + 4) % 7;
+const fmtDate = s => s ? new Date(dn(s) * 864e5).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+const fmtShort = s => s ? new Date(dn(s) * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "";
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3000); }
+const store = { get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+/* ============ session / roles ============ */
+const ME = { user: null, role: "", name: "" };
+const APPROVED = ["admin", "staff", "viewer"];
+const canWrite = () => ["admin", "staff"].includes(ME.role);
+const isAdmin = () => ME.role === "admin";
+const wBtn = () => canWrite() ? "" : "disabled";
+const aBtn = () => isAdmin() ? "" : "disabled";
+
+/* ============ state ============ */
+const S = { centers: {}, customers: {}, loans: {} };
+const confirmed = { centers: false, customers: false, loans: false };
+const pending = { centers: false, customers: false, loans: false, users: false };
+let unsubs = [], USERS = {}, usersWatched = false;
+const F = {
+  loans: { q: "", center: "", type: "", status: "active" },
+  collections: { date: todayISO(), center: "", show: "due" },
+  customers: { q: "", center: "" },
+  reports: { asof: todayISO(), from: isoOf(dn(todayISO()) - 6), to: todayISO(), center: "" }
+};
+
+/* ============ loan maths ============ */
+function dueCount(l, a) {
+  const s = dn(l.startDate);
+  if (a <= s) return 0;
+  if (l.type === "weekly") return Math.min(l.count, Math.floor((a - s) / 7));
+  let c = 0;
+  for (let d = s + 1; d <= a && c < l.count; d++) { if (l.skipSun !== false && dow(d) === 0) continue; c++; }
+  return c;
+}
+function lastDue(l) {
+  const s = dn(l.startDate);
+  if (l.type === "weekly") return isoOf(s + 7 * l.count);
+  let c = 0, d = s;
+  while (c < l.count) { d++; if (l.skipSun !== false && dow(d) === 0) continue; c++; }
+  return isoOf(d);
+}
+const pays = l => Object.entries(l.pay || {}).map(([pid, p]) => ({ pid, ...p }));
+function calc(l, asOf) {
+  const a = dn(asOf);
+  const live = pays(l).filter(p => !p.void && p.date <= asOf);
+  const paid = sum(live.map(p => p.amt));
+  const due = dueCount(l, a);
+  const expected = Math.min(l.total, due * l.installment);
+  const arrears = Math.max(0, expected - paid);
+  const balance = Math.max(0, l.total - paid);
+  const state = balance <= 0 ? "settled" : due >= l.count ? "overdue" : arrears > 0 ? "behind" : "ok";
+  const lastPaid = live.map(p => p.date).sort().pop() || "";
+  return { paid, due, expected, arrears, balance, state, lastPaid, missed: l.installment ? Math.ceil(arrears / l.installment) : 0 };
+}
+const loansArr = () => Object.entries(S.loans).map(([id, l]) => ({ id, ...l }));
+const centerOf = l => S.customers[l.customerId]?.centerId || l.centerId || "";
+const centerName = id => S.centers[id]?.name || "No center";
+const custName = id => S.customers[id]?.name || "Unknown";
+const chip = st => ({ ok: '<span class="chip ok">Up to date</span>', behind: '<span class="chip behind">Behind</span>', overdue: '<span class="chip overdue">Overdue</span>', settled: '<span class="chip settled">Settled</span>' }[st]);
+const allPayments = () => loansArr().flatMap(l => pays(l).filter(p => !p.void).map(p => ({ ...p, loanId: l.id, loan: l })));
+const paidOn = (l, d) => sum(pays(l).filter(p => !p.void && p.date === d).map(p => p.amt));
+const nextNo = (prefix, items) => prefix + String(1 + Math.max(0, ...items.map(x => parseInt(String(x || "").replace(/\D/g, ""), 10) || 0))).padStart(5, "0");
+
+function csv(rows) { return rows.map(r => r.map(c => { const s = String(c ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(",")).join("\n"); }
+function saveCsv(name, rows) {
+  const url = URL.createObjectURL(new Blob(["﻿" + csv(rows)], { type: "text/csv" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/* ============ writes (never wait for the server: they must work offline) ============ */
+function fire(p, msg) {
+  Promise.resolve(p).catch(e => toast(e?.code === "permission-denied" ? "Your role is not allowed to do that" : "Could not save: " + (e?.code || "error")));
+  if (msg) toast(msg + (navigator.onLine ? "" : ". Saved on this phone, will sync when online"));
+}
+function updateSync() {
+  const el = $("#sync"), anyPending = Object.values(pending).some(Boolean);
+  if (!navigator.onLine) { el.className = "sync off"; el.textContent = anyPending ? "Offline, saved on phone" : "Offline"; }
+  else if (anyPending) { el.className = "sync wait"; el.textContent = "Syncing..."; }
+  else { el.className = "sync ok"; el.textContent = "Synced"; }
+}
+addEventListener("online", updateSync); addEventListener("offline", updateSync);
+
+/* ============ sign in ============ */
+function authScreen(mode, msg = "") {
+  $("#app").hidden = true; $("#auth").hidden = false;
+  const reg = mode === "register";
+  $("#auth").innerHTML = `<form class="authbox" id="af"><h1>Loan Book</h1>
+    <div class="muted">${reg ? "Create your staff account. The admin must approve it before you can use the app." : "Sign in to continue."}</div>
+    ${reg ? '<label class="f">Your name<input id="an" required autocomplete="name"></label>' : ""}
+    <label class="f">Email<input id="ae" type="email" required autocomplete="email" inputmode="email"></label>
+    <label class="f">Password<input id="ap" type="password" required minlength="6" autocomplete="${reg ? "new-password" : "current-password"}"></label>
+    <div class="err" id="aerr">${esc(msg)}</div>
+    <button class="primary" id="abtn">${reg ? "Create account" : "Sign in"}</button>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap">
+      <button type="button" class="link" id="aswitch">${reg ? "I already have an account" : "Create an account"}</button>
+      ${reg ? "" : '<button type="button" class="link" id="aforgot">Forgot password</button>'}
+    </div>
+    <div class="note">The first sign in needs internet.</div></form>`;
+  $("#aswitch").onclick = () => authScreen(reg ? "login" : "register");
+  if ($("#aforgot")) $("#aforgot").onclick = async () => {
+    const email = $("#ae").value.trim(); if (!email) { $("#aerr").textContent = "Type your email first"; return; }
+    try { await auth.sendPasswordResetEmail(email); $("#aerr").style.color = "var(--good)"; $("#aerr").textContent = "Reset link sent to your email"; } catch (e) { $("#aerr").textContent = authMsg(e); }
+  };
+  $("#af").onsubmit = async e => {
+    e.preventDefault(); $("#abtn").disabled = true; $("#aerr").textContent = "";
+    try {
+      const email = $("#ae").value.trim(), pw = $("#ap").value;
+      if (reg) { store.set("regname", $("#an").value.trim()); await auth.createUserWithEmailAndPassword(email, pw); }
+      else await auth.signInWithEmailAndPassword(email, pw);
+    } catch (err) { $("#aerr").textContent = authMsg(err); $("#abtn").disabled = false; }
+  };
+}
+function authMsg(e) {
+  return ({ "auth/invalid-credential": "Email or password is wrong", "auth/wrong-password": "Email or password is wrong", "auth/user-not-found": "Email or password is wrong", "auth/email-already-in-use": "This email already has an account. Use Sign in", "auth/weak-password": "Password must be at least 6 characters", "auth/invalid-email": "That email is not valid", "auth/network-request-failed": "No internet. The first sign in needs internet", "auth/too-many-requests": "Too many tries. Wait a few minutes", "auth/operation-not-allowed": "Email sign in is not turned on in Firebase" }[e?.code]) || "Could not sign in (" + (e?.code || "error") + ")";
+}
+function waitScreen(title, text) {
+  $("#app").hidden = true; $("#auth").hidden = false;
+  $("#auth").innerHTML = `<div class="authbox"><h1>${esc(title)}</h1><div>${esc(text)}</div><div class="muted">Signed in as ${esc(ME.user?.email || "")}</div><button data-act="signout">Sign out</button></div>`;
+}
+
+let meUnsub = null, appStarted = false;
+auth.onAuthStateChanged(user => {
+  ME.user = user; ME.role = ""; ME.name = "";
+  meUnsub && meUnsub(); meUnsub = null; stopApp();
+  if (!user) { authScreen("login"); return; }
+  waitScreen("Loading", "Checking your account...");
+  meUnsub = db.doc("users/" + user.uid).onSnapshot(snap => {
+    if (!snap.exists) {
+      if (snap.metadata.fromCache) return;
+      const name = store.get("regname") || user.displayName || (user.email || "").split("@")[0];
+      db.doc("users/" + user.uid).set({ name, email: user.email || "", role: "pending", createdAt: Date.now() }).catch(e => waitScreen("Account problem", "Could not create your account record (" + (e.code || "error") + ")."));
+      return;
+    }
+    const d = snap.data(); const was = ME.role;
+    ME.role = d.role || "pending"; ME.name = d.name || user.email;
+    if (APPROVED.includes(ME.role)) { if (!appStarted) startApp(); else { renderHeader(); schedule(); } }
+    else { stopApp(); waitScreen(ME.role === "pending" ? "Waiting for approval" : "No access", ME.role === "pending" ? "Your account was created. Ask the admin to approve it, then open this page again." : "The admin has turned off your access."); }
+  }, err => waitScreen("Cannot load account", "Error: " + (err.code || "unknown") + ". Check your internet and try again."));
+});
+
+/* ============ app start / stop ============ */
+function startApp() {
+  appStarted = true;
+  $("#auth").hidden = true; $("#app").hidden = false;
+  renderHeader();
+  for (const name of ["centers", "customers", "loans"]) {
+    unsubs.push(db.collection(name).onSnapshot(snap => {
+      const m = {}; snap.docs.forEach(d => m[d.id] = d.data());
+      S[name] = m; pending[name] = snap.metadata.hasPendingWrites;
+      if (!snap.metadata.fromCache) confirmed[name] = true;
+      updateSync(); schedule();
+    }, err => { $("#banner").innerHTML = '<div class="banner">Cannot read ' + name + " (" + esc(err.code) + ")</div>"; }));
+  }
+  route();
+}
+function watchUsers() {
+  unsubs.push(db.collection("users").onSnapshot(snap => {
+    const m = {}; snap.docs.forEach(d => m[d.id] = d.data()); USERS = m; pending.users = false;
+    const n = Object.values(m).filter(u => u.role === "pending").length;
+    $("#staffTab").textContent = n ? `Staff (${n})` : "Staff"; schedule();
+  }, () => {}));
+}
+function stopApp() {
+  unsubs.forEach(u => u()); unsubs = []; appStarted = false; usersWatched = false;
+  S.centers = {}; S.customers = {}; S.loans = {}; USERS = {};
+  Object.keys(confirmed).forEach(k => confirmed[k] = false);
+  $("#banner").innerHTML = ""; closeModal();
+}
+function renderHeader() {
+  $("#me").textContent = `${ME.name} (${ME.role})`;
+  $("#staffTab").hidden = !isAdmin();
+  if (isAdmin() && !usersWatched) { usersWatched = true; watchUsers(); }
+}
+
+/* ============ routing ============ */
+const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), staff: viewStaff() };
+let current = "dashboard", raf = 0;
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!appStarted) return; refreshCenterSelects(); views[current].update(); }); }
+function route() {
+  if (!appStarted) return;
+  const h = (location.hash || "#dashboard").slice(1);
+  current = views[h] && (h !== "staff" || isAdmin()) ? h : "dashboard";
+  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.v === current) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const root = $("#view");
+  views[current].mount(root);
+  root.oninput = e => { const k = e.target.dataset.k; if (k) { F[current][k] = e.target.value; views[current].update(); } };
+  refreshCenterSelects(); views[current].update();
+}
+window.addEventListener("hashchange", route);
+function refreshCenterSelects() {
+  const opts = Object.entries(S.centers).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const sig = opts.map(([id, c]) => id + c.name).join("|");
+  document.querySelectorAll("select[data-centers]").forEach(sel => {
+    if (sel.dataset.sig === sig) return;
+    const v = F[current]?.[sel.dataset.k] ?? sel.value;
+    sel.innerHTML = '<option value="">All centers</option>' + opts.map(([id, c]) => `<option value="${esc(id)}">${esc(c.name)}</option>`).join("");
+    sel.value = v; sel.dataset.sig = sig;
+  });
+}
+const centerSelect = k => `<label class="f">Center<select data-k="${k}" data-centers></select></label>`;
+const empty = msg => `<div class="empty">${msg}</div>`;
+const red = n => n ? `<span style="color:var(--bad)">${fmt(n)}</span>` : "0";
+
+/* ============ dashboard ============ */
+function viewDashboard() { return {
+  mount(r) { r.innerHTML = '<div id="dash"></div>'; },
+  update() {
+    const root = $("#dash"); if (!root) return;
+    const t = todayISO(), tn = dn(t);
+    const hasData = Object.keys(S.centers).length + Object.keys(S.customers).length + Object.keys(S.loans).length > 0;
+    if (!hasData) {
+      const ready = Object.values(confirmed).every(Boolean) || !navigator.onLine;
+      root.innerHTML = ready ? `<div class="authbox" style="margin-top:0;max-width:none"><h2>Start your loan book</h2><div class="muted">Add a center first, then customers, then loans. Every repayment updates balances and arrears here.</div>
+        ${isAdmin() ? '<div><button class="primary" data-act="newCenter">Add first center</button></div>' : '<div class="muted">The admin needs to add the centers first.</div>'}</div>` : empty("Loading...");
+      return;
+    }
+    const L = loansArr().map(l => ({ l, c: calc(l, t) }));
+    const active = L.filter(x => x.c.state !== "settled");
+    const P = allPayments();
+    const byDate = {}; P.forEach(p => byDate[p.date] = (byDate[p.date] || 0) + p.amt);
+    const today = byDate[t] || 0;
+    const week = sum([0, 1, 2, 3, 4, 5, 6].map(i => byDate[isoOf(tn - i)] || 0));
+    const arrears = sum(active.map(x => x.c.arrears));
+    const behind = active.filter(x => x.c.arrears > 0).length;
+    const rows = Object.keys(S.centers).map(id => {
+      const a = active.filter(x => centerOf(x.l) === id);
+      return { id, c: S.centers[id], n: a.length, out: sum(a.map(x => x.c.balance)), today: sum(L.filter(x => centerOf(x.l) === id).map(x => paidOn(x.l, t))), arr: sum(a.map(x => x.c.arrears)), beh: a.filter(x => x.c.arrears > 0).length };
+    }).sort((a, b) => b.out - a.out);
+    const days = Array.from({ length: 14 }, (_, i) => isoOf(tn - 13 + i));
+    const vals = days.map(d => byDate[d] || 0), max = Math.max(1, ...vals);
+    const recent = P.sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 8);
+    root.innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="k">Outstanding</div><div class="v">${money(sum(active.map(x => x.c.balance)))}</div><div class="s">${active.length} active loans</div></div>
+      <div class="tile"><div class="k">Collected today</div><div class="v">${money(today)}</div><div class="s">${fmtDate(t)}</div></div>
+      <div class="tile"><div class="k">Last 7 days</div><div class="v">${money(week)}</div><div class="s">collected</div></div>
+      <div class="tile ${arrears ? "alert" : ""}"><div class="k">In arrears</div><div class="v">${money(arrears)}</div><div class="s">${behind} loans behind</div></div>
+    </div>
+    <section class="block"><h2>Collected, last 14 days</h2>
+      <div class="spark" role="img" aria-label="Daily collections for the last 14 days"><span class="max">${money(max)}</span>
+      ${days.map((d, i) => `<div class="col ${d === t ? "today" : ""}" title="${esc(fmtDate(d))}: ${money(vals[i])}"><div class="b" style="height:${Math.round(vals[i] / max * 78)}%"></div><div class="l">${d.slice(8)}</div></div>`).join("")}</div></section>
+    <section class="block"><h2>By center</h2>
+      <div class="tbl"><table><thead><tr><th>Center</th><th class="num">Loans</th><th class="num">Outstanding</th><th class="num">Today</th><th class="num">Arrears</th><th class="num">Behind</th></tr></thead><tbody>
+      ${rows.length ? rows.map(r => `<tr data-act="goCenter" data-id="${esc(r.id)}"><td>${esc(r.c.name)}<span class="sub">${esc(r.c.type === "daily" ? "Daily" : "Weekly " + (r.c.day || ""))}</span></td><td class="num">${r.n}</td><td class="num">${fmt(r.out)}</td><td class="num">${fmt(r.today)}</td><td class="num">${red(r.arr)}</td><td class="num">${r.beh}</td></tr>`).join("") : `<tr><td colspan="6">${empty("No centers yet")}</td></tr>`}
+      </tbody></table></div></section>
+    <section class="block"><h2>Latest repayments</h2>
+      <div class="tbl"><table><thead><tr><th>Date</th><th>Customer</th><th>Center</th><th class="num">Amount</th><th>Collected by</th></tr></thead><tbody>
+      ${recent.length ? recent.map(p => `<tr data-act="openLoan" data-id="${esc(p.loanId)}"><td>${esc(fmtShort(p.date))}</td><td>${esc(custName(p.loan.customerId))}<span class="sub">${esc(p.loan.no)}</span></td><td>${esc(centerName(centerOf(p.loan)))}</td><td class="num">${fmt(p.amt)}</td><td>${esc(p.by || "")}</td></tr>`).join("") : `<tr><td colspan="5">${empty("No repayments recorded yet")}</td></tr>`}
+      </tbody></table></div></section>`;
+  }
+}; }
+
+/* ============ collections ============ */
+function viewCollections() { return {
+  mount(r) {
+    const f = F.collections;
+    r.innerHTML = `<div class="bar">
+      <label class="f">Date<input type="date" data-k="date" value="${esc(f.date)}"></label>
+      ${centerSelect("center")}
+      <label class="f">Show<select data-k="show"><option value="due">Due on this date and in arrears</option><option value="dueonly">Due on this date only</option><option value="arrears">In arrears only</option><option value="all">All active loans</option></select></label>
+      <button data-act="csvColl">Download CSV</button></div><div id="res"></div>`;
+    $("[data-k=show]", r).value = f.show;
+  },
+  rows() {
+    const f = F.collections; if (!f.date) return [];
+    const a = dn(f.date);
+    return loansArr().filter(l => l.startDate <= f.date && (!f.center || centerOf(l) === f.center)).map(l => {
+      const c = calc(l, f.date), due = dueCount(l, a) > dueCount(l, a - 1), got = paidOn(l, f.date);
+      return { l, c, due, got };
+    }).filter(x => x.c.state !== "settled" || x.got > 0).filter(x => {
+      if (f.show === "all") return true;
+      if (f.show === "dueonly") return x.due;
+      if (f.show === "arrears") return x.c.arrears > 0;
+      return x.due || x.c.arrears > 0 || x.got > 0;
+    }).sort((x, y) => centerName(centerOf(x.l)).localeCompare(centerName(centerOf(y.l))) || custName(x.l.customerId).localeCompare(custName(y.l.customerId)));
+  },
+  update() {
+    const res = $("#res"); if (!res) return;
+    const rows = this.rows(), d = F.collections.date;
+    const dueRows = rows.filter(x => x.due);
+    res.innerHTML = `<div class="tiles">
+      <div class="tile"><div class="k">Due on ${esc(fmtShort(d))}</div><div class="v">${money(sum(dueRows.map(x => x.l.installment)))}</div><div class="s">${dueRows.length} loans</div></div>
+      <div class="tile"><div class="k">Collected</div><div class="v">${money(sum(rows.map(x => x.got)))}</div><div class="s">${rows.filter(x => x.got > 0).length} payments</div></div>
+      <div class="tile ${sum(rows.map(x => x.c.arrears)) ? "alert" : ""}"><div class="k">Arrears in list</div><div class="v">${money(sum(rows.map(x => x.c.arrears)))}</div></div></div>
+      <div class="tbl"><table><thead><tr><th>Customer</th><th>Center</th><th class="num">Installment</th><th class="num">Arrears</th><th class="num">Collected</th><th></th></tr></thead><tbody>
+      ${rows.length ? rows.map(x => `<tr><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} · ${x.l.type === "daily" ? "Daily" : "Weekly"} ${x.due ? '<span class="chip due">Due</span>' : ""}</span></td><td>${esc(centerName(centerOf(x.l)))}</td><td class="num">${fmt(x.l.installment)}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${x.got ? fmt(x.got) : "-"}</td><td class="num"><button class="sm primary" data-act="collect" data-id="${esc(x.l.id)}" data-date="${esc(d)}" ${wBtn()}>Collect</button></td></tr>`).join("") : `<tr><td colspan="6">${empty("Nothing to collect for these filters")}</td></tr>`}
+      </tbody></table></div>`;
+  }
+}; }
+
+/* ============ loans ============ */
+function viewLoans() { return {
+  mount(r) {
+    const f = F.loans;
+    r.innerHTML = `<div class="bar">
+      <label class="f grow">Search<input type="search" data-k="q" placeholder="Customer, NIC or loan number" value="${esc(f.q)}"></label>
+      ${centerSelect("center")}
+      <label class="f">Type<select data-k="type"><option value="">Daily and weekly</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+      <label class="f">Status<select data-k="status"><option value="active">Active</option><option value="behind">Behind</option><option value="overdue">Overdue</option><option value="settled">Settled</option><option value="all">All</option></select></label>
+      <button class="primary" data-act="newLoan" ${wBtn()}>New loan</button></div><div id="res"></div>`;
+    $("[data-k=type]", r).value = f.type; $("[data-k=status]", r).value = f.status;
+  },
+  update() {
+    const res = $("#res"); if (!res) return;
+    const f = F.loans, t = todayISO(), q = f.q.trim().toLowerCase();
+    const rows = loansArr().map(l => ({ l, c: calc(l, t) })).filter(x => {
+      const cu = S.customers[x.l.customerId] || {};
+      if (f.center && centerOf(x.l) !== f.center) return false;
+      if (f.type && x.l.type !== f.type) return false;
+      if (f.status === "active" && x.c.state === "settled") return false;
+      if (f.status === "behind" && x.c.arrears <= 0) return false;
+      if (["overdue", "settled"].includes(f.status) && x.c.state !== f.status) return false;
+      if (q && !(`${cu.name} ${cu.nic} ${x.l.no}`.toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => b.l.startDate.localeCompare(a.l.startDate));
+    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Customer</th><th>Center</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th class="num">Arrears</th><th>Status</th></tr></thead><tbody>
+      ${rows.length ? rows.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} · ${x.l.type === "daily" ? "Daily" : "Weekly"} · ${esc(fmtShort(x.l.startDate))}</span></td><td>${esc(centerName(centerOf(x.l)))}</td><td class="num">${fmt(x.l.total)}</td><td class="num">${fmt(x.c.paid)}</td><td class="num">${fmt(x.c.balance)}</td><td class="num">${red(x.c.arrears)}</td><td>${chip(x.c.state)}</td></tr>`).join("") : `<tr><td colspan="7">${empty("No loans match")}</td></tr>`}
+      </tbody></table></div><div class="note" style="margin-top:6px">${rows.length} loans · Balance ${money(sum(rows.map(x => x.c.balance)))}</div>`;
+  }
+}; }
+
+/* ============ customers ============ */
+function viewCustomers() { return {
+  mount(r) {
+    const f = F.customers;
+    r.innerHTML = `<div class="bar"><label class="f grow">Search<input type="search" data-k="q" placeholder="Name, NIC or phone" value="${esc(f.q)}"></label>${centerSelect("center")}<button class="primary" data-act="newCust" ${wBtn()}>New customer</button></div><div id="res"></div>`;
+  },
+  update() {
+    const res = $("#res"); if (!res) return;
+    const f = F.customers, q = f.q.trim().toLowerCase(), t = todayISO();
+    const ls = loansArr().map(l => ({ l, c: calc(l, t) }));
+    const rows = Object.entries(S.customers).filter(([id, c]) => (!f.center || c.centerId === f.center) && (!q || `${c.name} ${c.nic} ${c.phone}`.toLowerCase().includes(q)))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, c]) => {
+        const mine = ls.filter(x => x.l.customerId === id && x.c.state !== "settled");
+        return { id, c, n: mine.length, bal: sum(mine.map(x => x.c.balance)), arr: sum(mine.map(x => x.c.arrears)) };
+      });
+    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Customer</th><th>Center</th><th>Phone</th><th class="num">Active loans</th><th class="num">Balance</th><th class="num">Arrears</th></tr></thead><tbody>
+      ${rows.length ? rows.map(r => `<tr data-act="openCust" data-id="${esc(r.id)}"><td>${esc(r.c.name)}<span class="sub">${esc(r.c.no || "")} ${esc(r.c.nic || "")}</span></td><td>${esc(centerName(r.c.centerId))}${r.c.group ? `<span class="sub">Group ${esc(r.c.group)}</span>` : ""}</td><td>${esc(r.c.phone || "")}</td><td class="num">${r.n}</td><td class="num">${fmt(r.bal)}</td><td class="num">${red(r.arr)}</td></tr>`).join("") : `<tr><td colspan="6">${empty("No customers yet")}</td></tr>`}
+      </tbody></table></div>`;
+  }
+}; }
+
+/* ============ centers ============ */
+function viewCenters() { return {
+  mount(r) { r.innerHTML = `<div class="bar"><div class="grow"></div><button class="primary" data-act="newCenter" ${aBtn()}>New center</button></div><div id="res"></div>`; },
+  update() {
+    const res = $("#res"); if (!res) return;
+    const t = todayISO(), ls = loansArr().map(l => ({ l, c: calc(l, t) }));
+    const rows = Object.entries(S.centers).sort((a, b) => (a[1].code || "").localeCompare(b[1].code || "") || a[1].name.localeCompare(b[1].name));
+    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Center</th><th>Collection</th><th class="num">Customers</th><th class="num">Active loans</th><th class="num">Outstanding</th></tr></thead><tbody>
+      ${rows.length ? rows.map(([id, c]) => { const a = ls.filter(x => centerOf(x.l) === id && x.c.state !== "settled"); return `<tr data-act="editCenter" data-id="${esc(id)}"><td>${esc(c.name)}<span class="sub">${esc(c.code || "")} ${esc(c.area || "")}</span></td><td>${c.type === "daily" ? "Daily" : "Weekly, " + esc(c.day || "day not set")}</td><td class="num">${Object.values(S.customers).filter(x => x.centerId === id).length}</td><td class="num">${a.length}</td><td class="num">${fmt(sum(a.map(x => x.c.balance)))}</td></tr>`; }).join("") : `<tr><td colspan="5">${empty("No centers yet")}</td></tr>`}
+      </tbody></table></div>`;
+  }
+}; }
+
+/* ============ reports ============ */
+function viewReports() { return {
+  mount(r) {
+    const f = F.reports;
+    r.innerHTML = `<div class="bar">${centerSelect("center")}</div>
+    <section class="block"><h2>Not paid (arrears) <button class="sm" data-act="csvNp">Download CSV</button></h2>
+      <div class="bar"><label class="f">As of<input type="date" data-k="asof" value="${esc(f.asof)}"></label></div><div id="np"></div></section>
+    <section class="block"><h2>Collections by center <button class="sm" data-act="csvRange">Download CSV</button></h2>
+      <div class="bar"><label class="f">From<input type="date" data-k="from" value="${esc(f.from)}"></label><label class="f">To<input type="date" data-k="to" value="${esc(f.to)}"></label></div><div id="range"></div></section>`;
+  },
+  npRows() {
+    const f = F.reports; if (!f.asof) return [];
+    return loansArr().filter(l => l.startDate <= f.asof && (!f.center || centerOf(l) === f.center)).map(l => ({ l, c: calc(l, f.asof) })).filter(x => x.c.arrears > 0)
+      .sort((a, b) => centerName(centerOf(a.l)).localeCompare(centerName(centerOf(b.l))) || b.c.arrears - a.c.arrears);
+  },
+  rangeRows() {
+    const f = F.reports, out = {};
+    allPayments().filter(p => p.date >= f.from && p.date <= f.to && (!f.center || centerOf(p.loan) === f.center)).forEach(p => {
+      const id = centerOf(p.loan), o = out[id] || (out[id] = { id, n: 0, amt: 0 }); o.n++; o.amt += p.amt;
+    });
+    return Object.values(out).sort((a, b) => b.amt - a.amt);
+  },
+  update() {
+    if (!$("#np")) return;
+    const np = this.npRows(), groups = {};
+    np.forEach(x => (groups[centerOf(x.l)] ||= []).push(x));
+    $("#np").innerHTML = np.length ? Object.entries(groups).map(([cid, g]) => `<div class="tbl" style="margin-bottom:10px"><table><thead><tr><th>${esc(centerName(cid))}</th><th class="num">Missed</th><th class="num">Arrears</th><th class="num">Balance</th><th>Last paid</th></tr></thead><tbody>
+      ${g.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} ${esc(S.customers[x.l.customerId]?.phone || "")}</span></td><td class="num">${x.c.missed}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${fmt(x.c.balance)}</td><td>${x.c.lastPaid ? esc(fmtShort(x.c.lastPaid)) : "Never"}</td></tr>`).join("")}
+      </tbody><tfoot><tr><td>${g.length} loans</td><td></td><td class="num">${fmt(sum(g.map(x => x.c.arrears)))}</td><td class="num">${fmt(sum(g.map(x => x.c.balance)))}</td><td></td></tr></tfoot></table></div>`).join("")
+      + `<div class="note">Total arrears ${money(sum(np.map(x => x.c.arrears)))} across ${np.length} loans</div>` : empty("No arrears on this date");
+    const rr = this.rangeRows();
+    $("#range").innerHTML = `<div class="tbl"><table><thead><tr><th>Center</th><th class="num">Payments</th><th class="num">Collected</th></tr></thead><tbody>
+      ${rr.length ? rr.map(r => `<tr><td>${esc(centerName(r.id))}</td><td class="num">${r.n}</td><td class="num">${fmt(r.amt)}</td></tr>`).join("") : `<tr><td colspan="3">${empty("No repayments in this period")}</td></tr>`}
+      </tbody>${rr.length ? `<tfoot><tr><td>Total</td><td class="num">${sum(rr.map(r => r.n))}</td><td class="num">${fmt(sum(rr.map(r => r.amt)))}</td></tr></tfoot>` : ""}</table></div>`;
+  }
+}; }
+
+/* ============ staff (admin only) ============ */
+function viewStaff() { return {
+  mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: record repayments, add customers and loans. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
+  update() {
+    const res = $("#res"); if (!res) return;
+    if (res.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+    const rows = Object.entries(USERS).sort((a, b) => (a[1].role === "pending" ? 0 : 1) - (b[1].role === "pending" ? 0 : 1) || (a[1].name || "").localeCompare(b[1].name || ""));
+    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Person</th><th>Role</th><th></th></tr></thead><tbody>
+      ${rows.map(([id, u]) => `<tr><td>${esc(u.name)}<span class="sub">${esc(u.email)}</span></td><td><select data-uid="${esc(id)}" ${id === ME.user.uid ? "disabled" : ""}>${[["pending", "Pending"], ["viewer", "Viewer"], ["staff", "Staff"], ["admin", "Admin"], ["off", "Off"]].map(([v, l]) => `<option value="${v}" ${u.role === v ? "selected" : ""}>${l}</option>`).join("")}</select></td><td class="num">${id === ME.user.uid ? '<span class="muted">You</span>' : `<button class="sm primary" data-act="saveRole" data-id="${esc(id)}">Save</button>`}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+}; }
+
+/* ============ modal + forms ============ */
+function openModal(title, html) { $("#mTitle").textContent = title; $("#mBody").innerHTML = html; $("#modal").hidden = false; const f = $("#mBody input,#mBody select"); if (f && matchMedia("(pointer:fine)").matches) f.focus(); }
+function closeModal() { $("#modal").hidden = true; $("#mBody").innerHTML = ""; }
+$("#modal").addEventListener("mousedown", e => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
+const fld = (label, id, val = "", attrs = "") => `<label class="f">${label}<input id="${id}" value="${esc(val)}" ${attrs}></label>`;
+const centerOpts = sel => '<option value="">Choose a center</option>' + Object.entries(S.centers).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, c]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+
+function openCenterForm(id) {
+  if (!isAdmin()) return;
+  const c = id ? S.centers[id] : { type: "weekly", day: "Wednesday" };
+  openModal(id ? "Edit center" : "New center", `<form id="f" style="display:grid;gap:13px">
+    <div class="grid2">${fld("Center name", "name", c.name, "required")}${fld("Code", "code", c.code || "", 'placeholder="e.g. VA017"')}</div>
+    <div class="grid2"><label class="f">Collection<select id="type"><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>
+    <label class="f" id="dayWrap">Collection day<select id="day">${DAYS.map(d => `<option>${d}</option>`).join("")}</select></label></div>
+    ${fld("Area or notes", "area", c.area || "")}
+    <div class="actions"><button type="button" data-act="close">Cancel</button><button class="primary">Save center</button></div></form>`);
+  $("#type").value = c.type || "weekly"; $("#day").value = c.day || "Wednesday";
+  const sync = () => $("#dayWrap").hidden = $("#type").value === "daily"; sync(); $("#type").oninput = sync;
+  $("#f").onsubmit = e => { e.preventDefault();
+    const data = { name: $("#name").value.trim(), code: $("#code").value.trim(), type: $("#type").value, day: $("#type").value === "weekly" ? $("#day").value : "", area: $("#area").value.trim() };
+    fire(id ? db.doc("centers/" + id).update(data) : db.collection("centers").add(data), "Center saved"); closeModal();
+  };
+}
+
+function openCustForm(id, centerId) {
+  if (!canWrite()) return;
+  const c = id ? S.customers[id] : { centerId: centerId || F.customers.center || "" };
+  openModal(id ? "Edit customer" : "New customer", `<form id="f" style="display:grid;gap:13px">
+    ${fld("Full name", "name", c.name, "required")}
+    <div class="grid2">${fld("NIC number", "nic", c.nic || "")}${fld("Phone", "phone", c.phone || "", 'inputmode="tel"')}</div>
+    <div class="grid2"><label class="f">Center<select id="center" required>${centerOpts(c.centerId)}</select></label>${fld("Group", "group", c.group || "", 'placeholder="e.g. 04"')}</div>
+    ${fld("Address", "address", c.address || "")}
+    <div class="actions"><button type="button" data-act="close">Cancel</button><button class="primary">Save customer</button></div></form>`);
+  $("#f").onsubmit = e => { e.preventDefault();
+    const data = { name: $("#name").value.trim(), nic: $("#nic").value.trim(), phone: $("#phone").value.trim(), centerId: $("#center").value, group: $("#group").value.trim(), address: $("#address").value.trim() };
+    if (id) fire(db.doc("customers/" + id).update(data), "Customer saved");
+    else { data.no = nextNo("CLN", Object.values(S.customers).map(x => x.no)); fire(db.collection("customers").add(data), "Customer saved"); }
+    closeModal();
+  };
+}
+
+function openCust(id) {
+  const c = S.customers[id]; if (!c) return; const t = todayISO();
+  const ls = loansArr().filter(l => l.customerId === id).map(l => ({ l, c: calc(l, t) }));
+  openModal(c.name, `<div class="kv"><div><span>Customer no.</span><b>${esc(c.no || "-")}</b></div><div><span>NIC</span><b>${esc(c.nic || "-")}</b></div><div><span>Phone</span><b>${esc(c.phone || "-")}</b></div><div><span>Center</span><b>${esc(centerName(c.centerId))}</b></div></div>
+    ${c.address ? `<div class="muted">${esc(c.address)}</div>` : ""}
+    <div class="tbl"><table><thead><tr><th>Loan</th><th class="num">Balance</th><th>Status</th></tr></thead><tbody>
+    ${ls.length ? ls.map(x => `<tr data-act="openLoan" data-id="${esc(x.l.id)}"><td>${esc(x.l.no)}<span class="sub">${x.l.type === "daily" ? "Daily" : "Weekly"} · ${esc(fmtShort(x.l.startDate))}</span></td><td class="num">${fmt(x.c.balance)}</td><td>${chip(x.c.state)}</td></tr>`).join("") : `<tr><td colspan="3">${empty("No loans yet")}</td></tr>`}</tbody></table></div>
+    <div class="actions"><button data-act="editCust" data-id="${esc(id)}" ${wBtn()}>Edit</button><button class="primary" data-act="newLoan" data-id="${esc(id)}" ${wBtn()}>New loan</button></div>`);
+}
+
+function openLoanForm(loanId, custId) {
+  if (!canWrite() || (loanId && !isAdmin())) return;
+  const l = loanId ? S.loans[loanId] : { type: "weekly", startDate: todayISO(), count: 20, customerId: custId || "" };
+  const custs = Object.entries(S.customers).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  openModal(loanId ? "Edit loan" : "New loan", `<form id="f" style="display:grid;gap:13px">
+    <label class="f">Customer<select id="cust" required ${loanId ? "disabled" : ""}><option value="">Choose a customer</option>${custs.map(([id, c]) => `<option value="${esc(id)}" ${id === l.customerId ? "selected" : ""}>${esc(c.name)} ${esc(c.nic || "")} (${esc(centerName(c.centerId))})</option>`).join("")}</select></label>
+    <div class="grid2"><label class="f">Repayment<select id="type"><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>${fld("Loan number", "no", l.no || nextNo("LN", Object.values(S.loans).map(x => x.no)), "required")}</div>
+    <div class="grid2">${fld("Amount given (LKR)", "principal", l.principal ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Interest, flat % (optional)", "rate", "", 'type="number" min="0" step="any" inputmode="decimal"')}</div>
+    <div class="grid2">${fld("Total to repay (LKR)", "total", l.total ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Number of installments", "count", l.count, 'type="number" min="1" step="1" inputmode="numeric" required')}</div>
+    <div class="grid2">${fld("Installment (LKR)", "inst", l.installment ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Loan date", "start", l.startDate, 'type="date" required')}</div>
+    <label class="f" id="sunWrap"><span><input type="checkbox" id="skipSun" style="width:auto;min-height:0" ${l.skipSun === false ? "" : "checked"}> No daily collection on Sundays</span></label>
+    ${fld("Note", "note", l.note || "")}
+    <div class="note" id="calcNote"></div>
+    <div class="actions">${loanId ? `<button type="button" class="danger" data-act="delLoan" data-id="${esc(loanId)}">Delete loan</button>` : ""}<button type="button" data-act="close">Cancel</button><button class="primary">Save loan</button></div></form>`);
+  $("#type").value = l.type;
+  const touched = { total: !!loanId, inst: !!loanId };
+  const sync = () => { $("#sunWrap").hidden = $("#type").value !== "daily"; };
+  const recalc = () => {
+    const pr = +$("#principal").value, rate = $("#rate").value, n = +$("#count").value;
+    if (!touched.total && pr && rate !== "") $("#total").value = Math.round(pr * (1 + rate / 100));
+    if (!touched.inst) { const tot = +$("#total").value; if (tot && n) $("#inst").value = Math.ceil(tot / n); }
+    const tot = +$("#total").value, ins = +$("#inst").value;
+    $("#calcNote").textContent = tot && ins && n ? `${n} installments of ${fmt(ins)} cover ${fmt(ins * n)}. Total to repay is ${fmt(tot)}.` : "";
+  };
+  sync(); recalc();
+  $("#type").oninput = () => { sync(); if (!loanId) { $("#count").value = $("#type").value === "daily" ? 100 : 20; touched.inst = false; recalc(); } };
+  $("#total").addEventListener("input", () => { touched.total = true; touched.inst = false; recalc(); });
+  $("#inst").addEventListener("input", () => { touched.inst = true; recalc(); });
+  $("#principal").addEventListener("input", recalc); $("#rate").addEventListener("input", () => { touched.total = false; recalc(); }); $("#count").addEventListener("input", recalc);
+  $("#f").onsubmit = e => { e.preventDefault();
+    const data = { type: $("#type").value, no: $("#no").value.trim(), principal: +$("#principal").value, total: +$("#total").value, count: Math.round(+$("#count").value), installment: +$("#inst").value, startDate: $("#start").value, skipSun: $("#skipSun").checked, note: $("#note").value.trim() };
+    const custVal = loanId ? "" : $("#cust").value;
+    closeModal();
+    if (loanId) { fire(db.doc("loans/" + loanId).update(data), "Loan saved"); setTimeout(() => openLoan(loanId), 150); }
+    else {
+      data.customerId = custVal; data.centerId = S.customers[data.customerId]?.centerId || ""; data.pay = {};
+      const ref = db.collection("loans").doc(); fire(ref.set(data), "Loan saved");
+      let tries = 0; const wait = setInterval(() => { if (S.loans[ref.id] || ++tries > 30) { clearInterval(wait); if (S.loans[ref.id]) openLoan(ref.id); } }, 100);
+    }
+  };
+}
+
+function openLoan(id) {
+  const l = S.loans[id]; if (!l) return;
+  const t = todayISO(), c = calc(l, t), cu = S.customers[l.customerId] || {};
+  const ps = pays(l).sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));
+  const live = ps.filter(p => !p.void);
+  openModal(`${l.no} · ${cu.name || "Unknown"}`, `
+    <div>${chip(c.state)} <span class="muted">${l.type === "daily" ? "Daily" : "Weekly"} loan · ${esc(centerName(centerOf(l)))} · ${esc(cu.phone || "")}</span></div>
+    <div class="kv"><div><span>Given</span><b>${fmt(l.principal)}</b></div><div><span>Total to repay</span><b>${fmt(l.total)}</b></div><div><span>Paid</span><b>${fmt(c.paid)}</b></div><div><span>Balance</span><b>${fmt(c.balance)}</b></div>
+    <div><span>Arrears</span><b style="${c.arrears ? "color:var(--bad)" : ""}">${fmt(c.arrears)}</b></div><div><span>Installment</span><b>${fmt(l.installment)}</b></div><div><span>Started</span><b>${esc(fmtShort(l.startDate))}</b></div><div><span>Ends</span><b>${esc(fmtShort(lastDue(l)))}</b></div></div>
+    <div class="note">${c.due} of ${l.count} installments due so far${c.missed ? `, ${c.missed} missed` : ""}.${l.note ? " " + esc(l.note) : ""}</div>
+    <div class="actions">${isAdmin() ? `<button data-act="editLoan" data-id="${esc(id)}">Edit loan</button>` : ""}<button class="primary" data-act="collect" data-id="${esc(id)}" data-date="${esc(t)}" ${wBtn()}>Record repayment</button></div>
+    <div class="tbl"><table><thead><tr><th class="num">#</th><th>Date</th><th class="num">Amount</th><th>Collected by</th><th></th></tr></thead><tbody>
+    ${ps.length ? ps.map(p => { const n = live.indexOf(p) + 1; return `<tr style="${p.void ? "opacity:.5;text-decoration:line-through" : ""}"><td class="num">${p.void ? "-" : n}</td><td>${esc(fmtShort(p.date))}${p.ts ? `<span class="sub">${esc(new Date(p.ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</td><td class="num">${fmt(p.amt)}</td><td>${esc(p.by || "")}${p.note ? `<span class="sub">${esc(p.note)}</span>` : ""}</td><td class="num">${p.void || !isAdmin() ? "" : `<button class="sm" data-act="voidPay" data-id="${esc(id)}" data-pid="${esc(p.pid)}">Void</button>`}</td></tr>`; }).join("") : `<tr><td colspan="5">${empty("No repayments yet")}</td></tr>`}
+    </tbody></table></div>`);
+}
+
+function openVoidConfirm(id, pid) {
+  const l = S.loans[id], p = l && (l.pay || {})[pid]; if (!p || !isAdmin()) return;
+  openModal("Void this repayment?", `<div style="display:grid;gap:14px">
+    <div><b>${money(p.amt)}</b> on ${esc(fmtShort(p.date))}<br><span class="muted">${esc(custName(l.customerId))} · ${esc(l.no)}</span></div>
+    <div class="note">A voided repayment no longer counts. The balance will go UP by ${money(p.amt)}. Use this only to correct a mistake.</div>
+    <div class="actions"><button data-act="openLoan" data-id="${esc(id)}">No, go back</button><button class="danger" data-act="doVoid" data-id="${esc(id)}" data-pid="${esc(pid)}">Yes, void it</button></div></div>`);
+}
+
+function openCollect(id, date, fromLoan) {
+  if (!canWrite()) return;
+  const l = S.loans[id]; if (!l) return;
+  const c = calc(l, date || todayISO());
+  openModal("Record repayment", `<form id="f" style="display:grid;gap:13px">
+    <div><b>${esc(custName(l.customerId))}</b> <span class="muted">${esc(l.no)} · balance ${fmt(c.balance)}${c.arrears ? ` · arrears ${fmt(c.arrears)}` : ""}</span></div>
+    <div class="grid2">${fld("Amount (LKR)", "amt", Math.min(l.installment, c.balance) || "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Date", "date", date || todayISO(), 'type="date" required')}</div>
+    ${fld("Collected by", "by", store.get("collector") || ME.name, "required")}
+    ${fld("Note (optional)", "note")}
+    <div class="actions"><button type="button" data-act="close">Cancel</button><button class="primary">Save repayment</button></div></form>`);
+  $("#f").onsubmit = e => { e.preventDefault();
+    const amt = +$("#amt").value, by = $("#by").value.trim(); store.set("collector", by);
+    const entry = { amt, date: $("#date").value, ts: Date.now(), by, uid: ME.user.uid }; const note = $("#note").value.trim(); if (note) entry.note = note;
+    const today = todayISO();
+    const newBal = Math.max(0, l.total - (calc(l, today).paid + (entry.date <= today ? amt : 0)));
+    const msg = entry.date <= today ? `Saved ${money(amt)}. Balance now ${money(newBal)}` : `Saved ${money(amt)}. Counts from ${fmtShort(entry.date)}`;
+    fire(db.doc("loans/" + id).update({ ["pay." + "p" + uid()]: entry }), msg); closeModal();
+    if (fromLoan) setTimeout(() => openLoan(id), 200);
+  };
+}
+
+/* ============ actions ============ */
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-act]"); if (!t) return;
+  const a = t.dataset.act, id = t.dataset.id;
+  const go = (view, patch) => { Object.assign(F[view], patch); location.hash = view; if (current === view) route(); };
+  const acts = {
+    close: closeModal,
+    signout: () => auth.signOut(),
+    openLoan: () => openLoan(id), collect: () => openCollect(id, t.dataset.date, !!t.closest("#modal")),
+    newLoan: () => openLoanForm(null, id), editLoan: () => openLoanForm(id),
+    newCust: () => openCustForm(null), editCust: () => openCustForm(id), openCust: () => openCust(id),
+    newCenter: () => openCenterForm(null), editCenter: () => openCenterForm(id),
+    goCenter: () => go("loans", { center: id, status: "active", q: "", type: "" }),
+    saveRole: () => {
+      const sel = document.querySelector(`select[data-uid="${CSS.escape(id)}"]`);
+      fire(db.doc("users/" + id).update({ role: sel.value }), "Role saved");
+    },
+    delLoan: () => {
+      const l = S.loans[id];
+      if (pays(l).some(p => !p.void)) { toast("Void all repayments first"); return; }
+      if (!t.dataset.armed) { t.dataset.armed = 1; t.textContent = "Tap again to delete"; setTimeout(() => { if (t.isConnected) { delete t.dataset.armed; t.textContent = "Delete loan"; } }, 3000); return; }
+      fire(db.doc("loans/" + id).delete(), "Loan deleted"); closeModal();
+    },
+    voidPay: () => openVoidConfirm(id, t.dataset.pid),
+    doVoid: () => {
+      fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
+      setTimeout(() => openLoan(id), 150);
+    },
+    csvNp: () => saveCsv(`not-paid-${F.reports.asof}.csv`, [["Center", "Customer", "Loan no", "Phone", "Missed installments", "Arrears", "Balance", "Last paid"], ...views.reports.npRows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, S.customers[x.l.customerId]?.phone || "", x.c.missed, Math.round(x.c.arrears), Math.round(x.c.balance), x.c.lastPaid])]),
+    csvRange: () => saveCsv(`collections-${F.reports.from}-to-${F.reports.to}.csv`, [["Center", "Payments", "Collected"], ...views.reports.rangeRows().map(r => [centerName(r.id), r.n, Math.round(r.amt)])]),
+    csvColl: () => saveCsv(`collection-sheet-${F.collections.date}.csv`, [["Center", "Customer", "Loan no", "Due", "Installment", "Arrears", "Collected"], ...views.collections.rows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, x.due ? "Yes" : "", x.l.installment, Math.round(x.c.arrears), x.got])])
+  };
+  acts[a]?.();
+});
+</script>
+</body>
+</html>
