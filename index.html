@@ -101,6 +101,27 @@ tfoot td{font-weight:700;background:var(--surface2)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:80;font-weight:600;max-width:90vw;text-align:center}
 .note{font-size:12px;color:var(--muted)}
 a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:nowrap;display:inline-block;padding:6px 0}
+.psheet{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:14px;padding:12px}
+.psheet .ph{display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin-bottom:8px;align-items:flex-end}
+.psheet .pt{font-size:17px}
+.psheet .pm{font-size:13px;color:var(--muted)}
+.psheet .tbl{border-radius:4px}
+.psheet table{font-size:13px}
+.psheet td.blank{min-width:74px;height:36px}
+.psheet .sig{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+.psheet .sig span{flex:1 1 170px;border-bottom:1px solid var(--fg);padding-top:22px;color:var(--muted)}
+@media print{
+  :root,:root:root:not([data-theme="x"]){--bg:#fff;--surface:#fff;--surface2:#eee;--line:#777;--fg:#000;--muted:#222;--accent:#000;color-scheme:light}
+  body{background:#fff!important;color:#000!important;padding:0!important}
+  header.top,nav,#banner,.noprint,#toast,.sheet{display:none!important}
+  .psheet{border:0;border-radius:0;padding:0;margin:0;break-after:page;page-break-after:always}
+  .psheet:last-child{break-after:auto;page-break-after:auto}
+  .tbl{overflow:visible;border:1px solid #000;border-radius:0}
+  th,td{border:1px solid #777;padding:5px 6px;color:#000}
+  th{background:#eee!important;color:#000}
+  a.tel{color:#000;text-decoration:none;padding:0}
+  @page{size:A4;margin:10mm}
+}
 .banner{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:6px;margin-bottom:10px;font-weight:600}
 .authbox{max-width:380px;margin:8vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px;box-shadow:var(--shadow)}
 .authbox .err{color:var(--bad);font-weight:600;min-height:1.2em}
@@ -122,6 +143,7 @@ a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:
       <a href="#customers" data-v="customers">Customers</a>
       <a href="#centers" data-v="centers">Centers</a>
       <a href="#reports" data-v="reports">Reports</a>
+      <a href="#sheets" data-v="sheets">Sheets</a>
       <a href="#staff" data-v="staff" id="staffTab" hidden>Staff</a>
     </nav>
     <div id="banner"></div>
@@ -160,6 +182,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tel = ph => { const raw = String(ph || "").trim(); const num = raw.replace(/[^\d+]/g, ""); return num.length >= 7 ? `<a class="tel" href="tel:${esc(num)}">&#9742; ${esc(raw)}</a>` : esc(raw); };
+const cmpNum = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+const grpOf = l => String(S.customers[l.customerId]?.group || "").trim() || "No group";
 const p2 = n => String(n).padStart(2, "0");
 const fmt = n => Math.round(n || 0).toLocaleString("en-US");
 const money = n => "LKR " + fmt(n);
@@ -193,6 +217,7 @@ const F = {
   loans: { q: "", center: "", type: "", status: "active" },
   collections: { date: todayISO(), center: "", show: "due" },
   customers: { q: "", center: "" },
+  sheets: { kind: "coll", center: "", group: "", type: "weekly", date: todayISO() },
   reports: { asof: todayISO(), from: isoOf(dn(todayISO()) - 6), to: todayISO(), center: "" }
 };
 
@@ -347,7 +372,7 @@ function renderHeader() {
 }
 
 /* ============ routing ============ */
-const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), staff: viewStaff() };
+const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), sheets: viewSheets(), staff: viewStaff() };
 let current = "dashboard", raf = 0;
 function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!appStarted) return; refreshCenterSelects(); views[current].update(); }); }
 function route() {
@@ -361,6 +386,9 @@ function route() {
   refreshCenterSelects(); views[current].update();
 }
 window.addEventListener("hashchange", route);
+let _title = document.title;
+window.addEventListener("beforeprint", () => { _title = document.title; if (current === "sheets") document.title = (F.sheets.kind === "np" ? "NP sheet " : "Collection sheet ") + F.sheets.date; });
+window.addEventListener("afterprint", () => { document.title = _title; });
 function refreshCenterSelects() {
   const opts = Object.entries(S.centers).sort((a, b) => a[1].name.localeCompare(b[1].name));
   const sig = opts.map(([id, c]) => id + c.name).join("|");
@@ -564,6 +592,79 @@ function viewReports() { return {
   }
 }; }
 
+/* ============ sheets (print / view) ============ */
+function viewSheets() { return {
+  mount(r) {
+    const f = F.sheets;
+    r.innerHTML = `<div class="bar noprint">
+      <label class="f">Sheet<select data-k="kind"><option value="coll">Collection sheet (take to the field)</option><option value="np">NP sheet (not paid)</option></select></label>
+      ${centerSelect("center")}
+      <label class="f">Group<select data-k="group"></select></label>
+      <label class="f">Loan type<select data-k="type"><option value="weekly">Weekly</option><option value="daily">Daily</option><option value="">Daily and weekly</option></select></label>
+      <label class="f"><span id="sdLbl">Date</span><input type="date" data-k="date" value="${esc(f.date)}"></label>
+      <button class="primary" data-act="printSheet">Print / Save PDF</button>
+      <button data-act="csvSheet">Download CSV</button></div><div id="res"></div>`;
+    $("[data-k=kind]", r).value = f.kind; $("[data-k=type]", r).value = f.type;
+  },
+  loans() {
+    const f = F.sheets; if (!f.date) return [];
+    const a = dn(f.date);
+    return loansArr().filter(l => l.startDate <= f.date && (!f.center || centerOf(l) === f.center) && (!f.type || l.type === f.type))
+      .map(l => ({ l, c: calc(l, f.date), prev: calc(l, isoOf(a - 1)), grp: grpOf(l), cust: S.customers[l.customerId] || {} }))
+      .filter(x => x.c.state !== "settled").filter(x => f.kind === "np" ? x.c.arrears > 0 : true);
+  },
+  sheets() {
+    const f = F.sheets, out = {};
+    this.loans().forEach(x => { const cid = centerOf(x.l); ((out[cid] ||= {})[x.grp] ||= []).push(x); });
+    const list = [];
+    Object.keys(out).sort((p, q) => centerName(p).localeCompare(centerName(q))).forEach(cid => {
+      Object.keys(out[cid]).sort(cmpNum).forEach(g => {
+        if (f.group && g !== f.group) return;
+        list.push({ cid, g, rows: out[cid][g].sort((p, q) => String(p.cust.name || "").localeCompare(String(q.cust.name || ""))) });
+      });
+    });
+    return list;
+  },
+  csvRows() {
+    const np = F.sheets.kind === "np", out = [];
+    out.push(np ? ["Center", "Group", "No", "Customer", "NIC", "Phone", "Loan no", "Missed", "Arrears", "Balance", "Last paid"]
+                : ["Center", "Group", "No", "Customer", "Phone", "Loan no", "Installment", "Overdue before", "Collect now", "Balance"]);
+    this.sheets().forEach(sh => sh.rows.forEach((x, i) => out.push(np
+      ? [centerName(sh.cid), sh.g, i + 1, x.cust.name || "", x.cust.nic || "", x.cust.phone || "", x.l.no, x.c.missed, Math.round(x.c.arrears), Math.round(x.c.balance), x.c.lastPaid]
+      : [centerName(sh.cid), sh.g, i + 1, x.cust.name || "", x.cust.phone || "", x.l.no, x.l.installment, Math.round(x.prev.arrears), Math.round(x.c.arrears), Math.round(x.c.balance)])));
+    return out;
+  },
+  update() {
+    const res = $("#res"); if (!res) return;
+    const f = F.sheets, np = f.kind === "np";
+    $("#sdLbl").textContent = np ? "As of date" : "Collection date";
+    const gs = [...new Set(this.loans().map(x => x.grp))].sort(cmpNum), gsel = $("[data-k=group]"), sig = gs.join("|");
+    if (gsel.dataset.sig !== sig) { gsel.innerHTML = '<option value="">All groups</option>' + gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join(""); gsel.dataset.sig = sig; }
+    if (f.group && !gs.includes(f.group)) f.group = "";
+    gsel.value = f.group;
+    const list = this.sheets();
+    if (!list.length) { res.innerHTML = empty(np ? "No arrears for these filters" : "No active loans for these filters"); return; }
+    res.innerHTML = list.map(sh => {
+      const c = S.centers[sh.cid] || {}, rows = sh.rows;
+      const cdesc = c.type === "daily" ? "Daily" : c.day ? "Weekly, " + c.day : "";
+      const head = `<div class="ph"><div><b class="pt">${np ? "NP sheet (not paid)" : "Collection sheet"}</b>
+        <div class="pm">Center: <b>${esc(centerName(sh.cid))}</b>${c.code ? " (" + esc(c.code) + ")" : ""} &nbsp;|&nbsp; Group: <b>${esc(sh.g)}</b> &nbsp;|&nbsp; ${rows.length} loans</div></div>
+        <div class="pm">${np ? "As of" : "Date"}: <b>${esc(fmtDate(f.date))}</b>${!np && cdesc ? " &nbsp;|&nbsp; " + esc(cdesc) : ""}</div></div>`;
+      let table;
+      if (np) {
+        table = `<div class="tbl"><table><thead><tr><th>#</th><th>Customer</th><th>Phone</th><th>Loan</th><th class="num">Missed</th><th class="num">Arrears</th><th class="num">Balance</th><th>Last paid</th><th>Remarks</th></tr></thead><tbody>
+        ${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.cust.name || "Unknown")}<span class="sub">${esc(x.cust.nic || "")}</span></td><td>${tel(x.cust.phone)}</td><td>${esc(x.l.no)}</td><td class="num">${x.c.missed}</td><td class="num">${fmt(x.c.arrears)}</td><td class="num">${fmt(x.c.balance)}</td><td>${x.c.lastPaid ? esc(fmtShort(x.c.lastPaid)) : "Never"}</td><td class="blank"></td></tr>`).join("")}
+        </tbody><tfoot><tr><td></td><td>Total</td><td></td><td></td><td class="num">${sum(rows.map(x => x.c.missed))}</td><td class="num">${fmt(sum(rows.map(x => x.c.arrears)))}</td><td class="num">${fmt(sum(rows.map(x => x.c.balance)))}</td><td></td><td></td></tr></tfoot></table></div>`;
+      } else {
+        table = `<div class="tbl"><table><thead><tr><th>#</th><th>Customer</th><th>Loan</th><th class="num">Installment</th><th class="num">Overdue</th><th class="num">Collect now</th><th class="num">Balance</th><th>Paid</th><th>Sign</th></tr></thead><tbody>
+        ${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.cust.name || "Unknown")}<span class="sub">${tel(x.cust.phone)}</span></td><td>${esc(x.l.no)}</td><td class="num">${fmt(x.l.installment)}</td><td class="num">${fmt(x.prev.arrears)}</td><td class="num">${fmt(x.c.arrears)}</td><td class="num">${fmt(x.c.balance)}</td><td class="blank"></td><td class="blank"></td></tr>`).join("")}
+        </tbody><tfoot><tr><td></td><td>Total</td><td></td><td class="num">${fmt(sum(rows.map(x => x.l.installment)))}</td><td class="num">${fmt(sum(rows.map(x => x.prev.arrears)))}</td><td class="num">${fmt(sum(rows.map(x => x.c.arrears)))}</td><td class="num">${fmt(sum(rows.map(x => x.c.balance)))}</td><td></td><td></td></tr></tfoot></table></div>`;
+      }
+      return `<section class="psheet">${head}${table}<div class="sig"><span>Collected by</span><span>Total collected</span><span>Signature</span></div></section>`;
+    }).join("");
+  }
+}; }
+
 /* ============ staff (admin only) ============ */
 function viewStaff() { return {
   mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: view customers and balances, add customers and loans, record repayments. Cannot edit, delete or void. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
@@ -608,8 +709,9 @@ function openCustForm(id, centerId) {
   openModal(id ? "Edit customer" : "New customer", `<form id="f" style="display:grid;gap:13px">
     ${fld("Full name", "name", c.name, "required")}
     <div class="grid2">${fld("NIC number", "nic", c.nic || "")}${fld("Phone", "phone", c.phone || "", 'inputmode="tel"')}</div>
-    <div class="grid2"><label class="f">Center<select id="center" required>${centerOpts(c.centerId)}</select></label>${fld("Group", "group", c.group || "", 'placeholder="e.g. 04"')}</div>
+    <div class="grid2"><label class="f">Center<select id="center" required>${centerOpts(c.centerId)}</select></label>${fld("Group", "group", c.group || "", 'placeholder="e.g. 04" list="grpList"')}</div>
     ${fld("Address", "address", c.address || "")}
+    <datalist id="grpList">${[...new Set(Object.values(S.customers).map(x => String(x.group || "").trim()).filter(Boolean))].sort(cmpNum).map(g => `<option value="${esc(g)}"></option>`).join("")}</datalist>
     <div class="actions"><button type="button" data-act="close">Cancel</button><button class="primary">Save customer</button></div></form>`);
   $("#f").onsubmit = e => { e.preventDefault();
     const data = { name: $("#name").value.trim(), nic: $("#nic").value.trim(), phone: $("#phone").value.trim(), centerId: $("#center").value, group: $("#group").value.trim(), address: $("#address").value.trim() };
@@ -745,6 +847,8 @@ document.addEventListener("click", e => {
       fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
       setTimeout(() => openLoan(id), 150);
     },
+    printSheet: () => window.print(),
+    csvSheet: () => { const rows = views.sheets.csvRows(); if (rows.length < 2) { toast("Nothing to download"); return; } saveCsv(`${F.sheets.kind === "np" ? "np-sheet" : "collection-sheet"}-${F.sheets.date}.csv`, rows); },
     csvNp: () => saveCsv(`not-paid-${F.reports.asof}.csv`, [["Center", "Customer", "Loan no", "Phone", "Missed installments", "Arrears", "Balance", "Last paid"], ...views.reports.npRows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, S.customers[x.l.customerId]?.phone || "", x.c.missed, Math.round(x.c.arrears), Math.round(x.c.balance), x.c.lastPaid])]),
     csvRange: () => saveCsv(`collections-${F.reports.from}-to-${F.reports.to}.csv`, [["Center", "Payments", "Collected"], ...views.reports.rangeRows().map(r => [centerName(r.id), r.n, Math.round(r.amt)])]),
     csvColl: () => saveCsv(`collection-sheet-${F.collections.date}.csv`, [["Center", "Customer", "Loan no", "Due", "Installment", "Arrears", "Collected"], ...views.collections.rows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, x.due ? "Yes" : "", x.l.installment, Math.round(x.c.arrears), x.got])])
