@@ -122,6 +122,9 @@ a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:
   a.tel{color:#000;text-decoration:none;padding:0}
   @page{size:A4;margin:10mm}
 }
+#rcpt{display:none}
+.rcv{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px 8px;font:12.5px/1.3 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:0}
+@media print{body.rc .wrap,body.rc .sheet{display:none!important}body.rc{background:#fff!important}body.rc #rcpt{display:block;font:12px/1.25 ui-monospace,Menlo,Consolas,monospace;white-space:pre;width:48mm;margin:0 auto;padding:2mm 0 8mm;color:#000}}
 .banner{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:6px;margin-bottom:10px;font-weight:600}
 .authbox{max-width:380px;margin:8vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px;box-shadow:var(--shadow)}
 .authbox .err{color:var(--bad);font-weight:600;min-height:1.2em}
@@ -134,7 +137,7 @@ a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:
   <div id="app" hidden>
     <header class="top">
       <h1>Loan Book</h1>
-      <div class="who"><span class="sync ok" id="sync">Synced</span><span id="me" class="muted"></span><button class="sm" data-act="signout">Sign out</button></div>
+      <div class="who"><span class="sync ok" id="sync">Synced</span><span id="me" class="muted"></span><button class="sm" data-act="rcptSet">Printer</button><button class="sm" data-act="signout">Sign out</button></div>
     </header>
     <nav id="nav" aria-label="Sections">
       <a href="#dashboard" data-v="dashboard">Dashboard</a>
@@ -150,6 +153,7 @@ a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:
     <main id="view"></main>
   </div>
 </div>
+<pre id="rcpt" aria-hidden="true"></pre>
 <div class="sheet" id="modal" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <header><h2 id="mTitle"></h2><button class="sm" data-act="close" aria-label="Close">Close</button></header>
@@ -785,7 +789,7 @@ function openLoan(id) {
     <div class="note">${c.due} of ${l.count} installments due so far${c.missed ? `, ${c.missed} missed` : ""}.${l.note ? " " + esc(l.note) : ""}</div>
     <div class="actions">${isAdmin() ? `<button data-act="editLoan" data-id="${esc(id)}">Edit loan</button>` : ""}<button class="primary" data-act="collect" data-id="${esc(id)}" data-date="${esc(t)}" ${wBtn()}>Record repayment</button></div>
     <div class="tbl"><table><thead><tr><th class="num">#</th><th>Date</th><th class="num">Amount</th><th>Collected by</th><th></th></tr></thead><tbody>
-    ${ps.length ? ps.map(p => { const n = live.indexOf(p) + 1; return `<tr style="${p.void ? "opacity:.5;text-decoration:line-through" : ""}"><td class="num">${p.void ? "-" : n}</td><td>${esc(fmtShort(p.date))}${p.ts ? `<span class="sub">${esc(new Date(p.ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</td><td class="num">${fmt(p.amt)}</td><td>${esc(p.by || "")}${p.note ? `<span class="sub">${esc(p.note)}</span>` : ""}</td><td class="num">${p.void || !isAdmin() ? "" : `<button class="sm" data-act="voidPay" data-id="${esc(id)}" data-pid="${esc(p.pid)}">Void</button>`}</td></tr>`; }).join("") : `<tr><td colspan="5">${empty("No repayments yet")}</td></tr>`}
+    ${ps.length ? ps.map(p => { const n = live.indexOf(p) + 1; return `<tr style="${p.void ? "opacity:.5;text-decoration:line-through" : ""}"><td class="num">${p.void ? "-" : n}</td><td>${esc(fmtShort(p.date))}${p.ts ? `<span class="sub">${esc(new Date(p.ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</td><td class="num">${fmt(p.amt)}</td><td>${esc(p.by || "")}${p.note ? `<span class="sub">${esc(p.note)}</span>` : ""}</td><td class="num">${p.void ? "" : `<button class="sm" data-act="rcpt" data-id="${esc(id)}" data-pid="${esc(p.pid)}">Receipt</button>`}${p.void || !isAdmin() ? "" : ` <button class="sm" data-act="voidPay" data-id="${esc(id)}" data-pid="${esc(p.pid)}">Void</button>`}</td></tr>`; }).join("") : `<tr><td colspan="5">${empty("No repayments yet")}</td></tr>`}
     </tbody></table></div>`);
 }
 
@@ -813,9 +817,105 @@ function openCollect(id, date, fromLoan) {
     const today = todayISO();
     const newBal = Math.max(0, l.total - (calc(l, today).paid + (entry.date <= today ? amt : 0)));
     const msg = entry.date <= today ? `Saved ${money(amt)}. Balance now ${money(newBal)}` : `Saved ${money(amt)}. Counts from ${fmtShort(entry.date)}`;
-    fire(db.doc("loans/" + id).update({ ["pay." + "p" + uid()]: entry }), msg); closeModal();
-    if (fromLoan) setTimeout(() => openLoan(id), 200);
+    const pid = "p" + uid();
+    fire(db.doc("loans/" + id).update({ ["pay." + pid]: entry }), msg);
+    openReceipt(l, { pid, ...entry }, fromLoan ? id : "");
   };
+}
+
+
+/* ============ receipts (58mm thermal, GOOJPRT PT210 / ESC-POS) ============ */
+const RW = 32; // characters per line on 58mm paper
+const asc = s => String(s ?? "").normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/\s+/g, " ").trim();
+let RCUR = null;
+function rcLines(l, p) {
+  const cu = S.customers[l.customerId] || {};
+  const before = pays(l).filter(x => !x.void && x.pid !== p.pid && (x.ts || 0) <= (p.ts || 0));
+  const paid = before.reduce((a, x) => a + (+x.amt || 0), 0) + (+p.amt || 0);
+  const bal = Math.max(0, (+l.total || 0) - paid);
+  const nm = asc(cu.name).length >= 2 ? asc(cu.name) : "Cust no. " + (asc(cu.no) || "-");
+  const when = new Date(dn(p.date) * 864e5).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
+    + (p.ts ? " " + new Date(p.ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
+  const L = [], add = (t, o = {}) => L.push({ t, ...o });
+  const two = (a, b) => a + " ".repeat(Math.max(1, RW - a.length - b.length)) + b;
+  const wrap = (label, v) => { const full = label + v; if (full.length <= RW) add(full); else { add(label.trim()); String(v).match(new RegExp(".{1,"+RW+"}", "g")).forEach(x => add(x)); } };
+  const dash = () => add("-".repeat(RW));
+  const co = asc(store.get("rc_name")) || "LOAN RECEIPT", ph = asc(store.get("rc_phone")), ft = asc(store.get("rc_foot")) || "Thank you";
+  add(co.slice(0, 16), { c: 1, b: 1, big: 1 });
+  if (co.length > 16) add(co.slice(16, 48), { c: 1, b: 1 });
+  if (ph) add("Tel: " + ph, { c: 1 });
+  dash(); add("PAYMENT RECEIPT", { c: 1, b: 1 }); dash();
+  add(two("Date:", when.replace(/,/g, "")).slice(0, RW));
+  add(two("Receipt:", asc(l.no) + "/" + (before.length + 1)));
+  wrap("Customer: ", nm);
+  const ctr = asc(centerName(centerOf(l))), grp = asc(cu.group);
+  wrap("Center: ", ctr + (grp ? " / " + grp : ""));
+  add(two("Loan:", asc(l.no) + (l.type === "daily" ? " (Daily)" : " (Weekly)")));
+  dash();
+  add(two("Amount paid", fmt(p.amt)), { b: 1 });
+  add(two("Total paid so far", fmt(paid)));
+  add(two("Loan total", fmt(l.total)));
+  dash();
+  add("OUTSTANDING BALANCE", { c: 1, b: 1 });
+  add("LKR " + fmt(bal), { c: 1, b: 1, big: 1 });
+  dash();
+  const by = asc(p.by); if (by) add("Collected by: " + by);
+  add(ft.slice(0, RW), { c: 1 });
+  return L;
+}
+function rcText(L) {
+  return L.map(x => { const w = x.big ? x.t.length * 2 : x.t.length; return x.c ? " ".repeat(Math.max(0, Math.floor((RW - w) / 2))) + x.t : x.t; }).join("\n");
+}
+function rcBytes(L) {
+  const o = [0x1b, 0x40];
+  for (const x of L) {
+    o.push(0x1b, 0x61, x.c ? 1 : 0, 0x1b, 0x45, x.b ? 1 : 0, 0x1d, 0x21, x.big ? 0x11 : 0);
+    for (const ch of x.t) o.push(ch.charCodeAt(0) & 0x7f);
+    o.push(0x0a);
+  }
+  o.push(0x1b, 0x61, 0, 0x1b, 0x45, 0, 0x1d, 0x21, 0, 0x0a, 0x0a, 0x0a, 0x0a);
+  return o;
+}
+function openReceipt(l, p, backId) {
+  RCUR = { L: rcLines(l, p), back: backId || "" };
+  openModal("Receipt", `<div style="display:grid;gap:12px">
+    <div class="note">Saved. Switch the printer on, then tap Print.</div>
+    <pre class="rcv">${esc(rcText(RCUR.L))}</pre>
+    <div class="actions"><button class="primary" data-act="rcptRaw">Print (RawBT)</button><button data-act="rcptSys">Print another way</button></div>
+    <div class="actions"><button data-act="rcptClose">Done</button></div></div>`);
+}
+function rcptRaw() {
+  if (!RCUR) return;
+  const b64 = btoa(String.fromCharCode(...rcBytes(RCUR.L)));
+  const a = document.createElement("a"); a.href = "rawbt:base64," + b64; document.body.appendChild(a); a.click(); a.remove();
+}
+function rcptSys() {
+  if (!RCUR) return;
+  $("#rcpt").textContent = rcText(RCUR.L);
+  const st = document.createElement("style"); st.id = "rcPage"; st.textContent = "@page{size:58mm auto;margin:0}"; document.head.appendChild(st);
+  document.body.classList.add("rc");
+  const done = () => { document.body.classList.remove("rc"); st.remove(); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50);
+}
+function openReceiptSettings() {
+  openModal("Receipt printer", `<form id="f" style="display:grid;gap:13px">
+    ${fld("Company name (printed at top)", "rcn", store.get("rc_name"), 'maxlength="32" placeholder="e.g. ABC Finance"')}
+    ${fld("Company phone", "rcp", store.get("rc_phone"), 'maxlength="20" inputmode="tel"')}
+    ${fld("Bottom line", "rcf", store.get("rc_foot") || "Thank you", 'maxlength="32"')}
+    <div class="note">Saved on this phone only. Receipts print in English letters. Tamil names print as the customer number.<br><br>One time setup: install the RawBT app, pair the printer in Android Bluetooth settings, select it inside RawBT.</div>
+    <div class="actions"><button type="button" data-act="close">Cancel</button><button type="button" data-act="rcptTest">Save and test print</button><button class="primary">Save</button></div></form>`);
+  $("#f").onsubmit = e => { e.preventDefault(); rcSaveSettings(); closeModal(); toast("Saved"); };
+}
+function rcSaveSettings() { store.set("rc_name", $("#rcn").value.trim()); store.set("rc_phone", $("#rcp").value.trim()); store.set("rc_foot", $("#rcf").value.trim()); }
+function rcptTest() {
+  rcSaveSettings();
+  const l = { no: "LN00000", type: "weekly", total: 20000, customerId: "_t", pay: {} };
+  S.customers._t = { name: "Test Customer", no: "C000", group: "Group 1" };
+  const L = rcLines(l, { pid: "x", amt: 2000, date: todayISO(), ts: Date.now(), by: ME.name });
+  delete S.customers._t;
+  RCUR = { L, back: "" };
+  rcptRaw();
 }
 
 /* ============ actions ============ */
@@ -843,6 +943,9 @@ document.addEventListener("click", e => {
       fire(db.doc("loans/" + id).delete(), "Loan deleted"); closeModal();
     },
     voidPay: () => openVoidConfirm(id, t.dataset.pid),
+    rcpt: () => { const l = S.loans[id], p = l && (l.pay || {})[t.dataset.pid]; if (p) openReceipt(l, { pid: t.dataset.pid, ...p }, id); },
+    rcptRaw, rcptSys, rcptTest, rcptSet: openReceiptSettings,
+    rcptClose: () => { const b = RCUR && RCUR.back; closeModal(); if (b) setTimeout(() => openLoan(b), 100); },
     doVoid: () => {
       fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
       setTimeout(() => openLoan(id), 150);
