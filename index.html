@@ -863,8 +863,8 @@ function rcLines(l, p) {
   add(ft.slice(0, RW), { c: 1 });
   return L;
 }
-function rcText(L) {
-  return L.map(x => { const w = x.big ? x.t.length * 2 : x.t.length; return x.c ? " ".repeat(Math.max(0, Math.floor((RW - w) / 2))) + x.t : x.t; }).join("\n");
+function rcText(L, plain) {
+  return L.map(x => { const w = x.big && !plain ? x.t.length * 2 : x.t.length; return x.c ? " ".repeat(Math.max(0, Math.floor((RW - w) / 2))) + x.t : x.t; }).join("\n");
 }
 function rcBytes(L) {
   const o = [0x1b, 0x40];
@@ -882,12 +882,22 @@ function openReceipt(l, p, backId) {
     <div class="note">Saved. Switch the printer on, then tap Print.</div>
     <pre class="rcv">${esc(rcText(RCUR.L))}</pre>
     <div class="actions"><button class="primary" data-act="rcptRaw">Print (RawBT)</button><button data-act="rcptSys">Print another way</button></div>
+    <div class="actions"><button data-act="rcptShare">Share to print app</button><button data-act="rcptCopy">Copy text</button></div>
     <div class="actions"><button data-act="rcptClose">Done</button></div></div>`);
 }
 function rcptRaw() {
   if (!RCUR) return;
   const b64 = btoa(String.fromCharCode(...rcBytes(RCUR.L)));
   const a = document.createElement("a"); a.href = "rawbt:base64," + b64; document.body.appendChild(a); a.click(); a.remove();
+}
+function rcptShare() {
+  if (!RCUR) return; const text = rcText(RCUR.L, true);
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+  else rcptCopy();
+}
+function rcptCopy() {
+  if (!RCUR) return; const text = rcText(RCUR.L, true);
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast("Receipt text copied"), () => toast("Copy failed"));
 }
 function rcptSys() {
   if (!RCUR) return;
@@ -944,7 +954,7 @@ document.addEventListener("click", e => {
     },
     voidPay: () => openVoidConfirm(id, t.dataset.pid),
     rcpt: () => { const l = S.loans[id], p = l && (l.pay || {})[t.dataset.pid]; if (p) openReceipt(l, { pid: t.dataset.pid, ...p }, id); },
-    rcptRaw, rcptSys, rcptTest, rcptSet: openReceiptSettings,
+    rcptRaw, rcptSys, rcptShare, rcptCopy, rcptTest, rcptSet: openReceiptSettings,
     rcptClose: () => { const b = RCUR && RCUR.back; closeModal(); if (b) setTimeout(() => openLoan(b), 100); },
     doVoid: () => {
       fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
