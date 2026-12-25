@@ -147,6 +147,7 @@ a.tel{color:var(--accent);font-weight:600;text-decoration:underline;white-space:
       <a href="#centers" data-v="centers">Centers</a>
       <a href="#reports" data-v="reports">Reports</a>
       <a href="#sheets" data-v="sheets">Sheets</a>
+      <a href="#accounts" data-v="accounts" id="accTab" hidden>Accounts</a>
       <a href="#staff" data-v="staff" id="staffTab" hidden>Staff</a>
     </nav>
     <div id="banner"></div>
@@ -213,15 +214,16 @@ const wBtn = () => canWrite() ? "" : "disabled";
 const aBtn = () => isAdmin() ? "" : "disabled";
 
 /* ============ state ============ */
-const S = { centers: {}, customers: {}, loans: {} };
+const S = { centers: {}, customers: {}, loans: {}, accounts: {} };
 const confirmed = { centers: false, customers: false, loans: false };
 const pending = { centers: false, customers: false, loans: false, users: false };
-let unsubs = [], USERS = {}, usersWatched = false;
+let unsubs = [], USERS = {}, usersWatched = false, accWatched = false;
 const F = {
   loans: { q: "", center: "", type: "", status: "active" },
   collections: { date: todayISO(), center: "", show: "due" },
   customers: { q: "", center: "" },
   sheets: { kind: "coll", center: "", group: "", type: "weekly", date: todayISO() },
+  accounts: { from: todayISO().slice(0, 8) + "01", to: todayISO() },
   reports: { asof: todayISO(), from: isoOf(dn(todayISO()) - 6), to: todayISO(), center: "" }
 };
 
@@ -363,26 +365,32 @@ function watchUsers() {
     $("#staffTab").textContent = n ? `Staff (${n})` : "Staff"; schedule();
   }, () => {}));
 }
+function watchAccounts() {
+  unsubs.push(db.collection("accounts").onSnapshot(snap => {
+    const m = {}; snap.docs.forEach(d => m[d.id] = d.data()); S.accounts = m; schedule();
+  }, err => { $("#banner").innerHTML = '<div class="banner">Cannot read accounts (' + esc(err.code) + ")</div>"; }));
+}
 function stopApp() {
-  unsubs.forEach(u => u()); unsubs = []; appStarted = false; usersWatched = false;
-  S.centers = {}; S.customers = {}; S.loans = {}; USERS = {};
+  unsubs.forEach(u => u()); unsubs = []; appStarted = false; usersWatched = false; accWatched = false;
+  S.centers = {}; S.customers = {}; S.loans = {}; S.accounts = {}; USERS = {};
   Object.keys(confirmed).forEach(k => confirmed[k] = false);
   $("#banner").innerHTML = ""; closeModal();
 }
 function renderHeader() {
   $("#me").textContent = `${ME.name} (${ME.role})`;
-  $("#staffTab").hidden = !isAdmin();
+  $("#staffTab").hidden = !isAdmin(); $("#accTab").hidden = !isAdmin();
+  if (isAdmin() && !accWatched) { accWatched = true; watchAccounts(); }
   if (isAdmin() && !usersWatched) { usersWatched = true; watchUsers(); }
 }
 
 /* ============ routing ============ */
-const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), sheets: viewSheets(), staff: viewStaff() };
+const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), sheets: viewSheets(), accounts: viewAccounts(), staff: viewStaff() };
 let current = "dashboard", raf = 0;
 function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!appStarted) return; refreshCenterSelects(); views[current].update(); }); }
 function route() {
   if (!appStarted) return;
   const h = (location.hash || "#dashboard").slice(1);
-  current = views[h] && (h !== "staff" || isAdmin()) ? h : "dashboard";
+  current = views[h] && ((h !== "staff" && h !== "accounts") || isAdmin()) ? h : "dashboard";
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.v === current) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const root = $("#view");
   views[current].mount(root);
@@ -595,6 +603,59 @@ function viewReports() { return {
       </tbody>${rr.length ? `<tfoot><tr><td>Total</td><td class="num">${sum(rr.map(r => r.n))}</td><td class="num">${fmt(sum(rr.map(r => r.amt)))}</td></tr></tfoot>` : ""}</table></div>`;
   }
 }; }
+
+
+/* ============ accounts (admin only): income, expenses, profit ============ */
+const ACC_IN = ["Processing fee", "Document charge", "Interest / other income", "Capital added", "Other"];
+const ACC_OUT = ["Salary", "Rent", "Fuel / transport", "Phone / internet", "Stationery", "Commission", "Office", "Other"];
+function viewAccounts() { return {
+  mount(r) {
+    const f = F.accounts;
+    r.innerHTML = `<div class="bar"><label class="f">From<input type="date" data-k="from" value="${esc(f.from)}"></label><label class="f">To<input type="date" data-k="to" value="${esc(f.to)}"></label>
+      <button class="primary" data-act="newAcc" data-kind="in">+ Income</button><button data-act="newAcc" data-kind="out">+ Expense</button><button data-act="csvAcc">Download CSV</button></div>
+      <div id="accSum"></div><div id="accList"></div>`;
+  },
+  rows() { const f = F.accounts; return Object.entries(S.accounts).map(([id, a]) => ({ id, ...a })).filter(a => a.date >= f.from && a.date <= f.to).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0)); },
+  totals() {
+    const f = F.accounts, rows = this.rows();
+    const collected = sum(allPayments().filter(p => p.date >= f.from && p.date <= f.to).map(p => p.amt));
+    const given = sum(loansArr().filter(l => l.startDate >= f.from && l.startDate <= f.to).map(l => l.principal));
+    const other = sum(rows.filter(a => a.kind === "in").map(a => a.amt)), exp = sum(rows.filter(a => a.kind === "out").map(a => a.amt));
+    return { collected, given, other, exp, cashIn: collected + other, cashOut: given + exp };
+  },
+  update() {
+    if (!$("#accSum") || !isAdmin()) return;
+    const t = this.totals(), rows = this.rows();
+    const net = t.cashIn - t.cashOut, op = t.other - t.exp;
+    $("#accSum").innerHTML = `<section class="block"><h2>Summary</h2><div class="kv">
+      <div><span>Loan collections</span><b>${fmt(t.collected)}</b></div><div><span>Other income</span><b>${fmt(t.other)}</b></div>
+      <div><span>Total cash in</span><b>${fmt(t.cashIn)}</b></div><div><span>Loans given out</span><b>${fmt(t.given)}</b></div>
+      <div><span>Expenses</span><b>${fmt(t.exp)}</b></div><div><span>Total cash out</span><b>${fmt(t.cashOut)}</b></div>
+      <div><span>Net cash</span><b style="color:var(${net < 0 ? "--bad" : "--good"})">${fmt(net)}</b></div><div><span>Other income minus expenses</span><b style="color:var(${op < 0 ? "--bad" : "--good"})">${fmt(op)}</b></div></div>
+      <div class="note">Loan collections and loans given come from the loan records automatically. Net cash = cash in minus cash out. Collections include the money lent being returned, so net cash is not the same as profit.</div></section>`;
+    const cats = {}; rows.filter(a => a.kind === "out").forEach(a => cats[a.cat || "Other"] = (cats[a.cat || "Other"] || 0) + a.amt);
+    const catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
+    $("#accList").innerHTML = (catRows.length ? `<section class="block"><h2>Expenses by type</h2><div class="tbl"><table><tbody>${catRows.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${fmt(v)}</td></tr>`).join("")}</tbody></table></div></section>` : "")
+      + `<section class="block"><h2>Entries</h2><div class="tbl"><table><thead><tr><th>Date</th><th>Details</th><th class="num">Amount</th></tr></thead><tbody>
+      ${rows.length ? rows.map(a => `<tr data-act="editAcc" data-id="${esc(a.id)}"><td>${esc(fmtShort(a.date))}</td><td>${a.kind === "in" ? '<span class="chip ok">Income</span>' : '<span class="chip overdue">Expense</span>'} ${esc(a.cat || "")}${a.note ? `<span class="sub">${esc(a.note)}</span>` : ""}</td><td class="num" style="color:var(${a.kind === "in" ? "--good" : "--bad"})">${a.kind === "in" ? "+" : "-"}${fmt(a.amt)}</td></tr>`).join("") : `<tr><td colspan="3">${empty("No entries in this period. Tap + Income or + Expense.")}</td></tr>`}
+      </tbody></table></div></section>`;
+  }
+}; }
+function openAccForm(kind, id) {
+  if (!isAdmin()) return;
+  const a = id ? S.accounts[id] : null; if (id && !a) return; kind = a ? a.kind : kind;
+  const list = kind === "in" ? ACC_IN : ACC_OUT;
+  openModal(`${a ? "Edit" : "New"} ${kind === "in" ? "income" : "expense"}`, `<form id="f" style="display:grid;gap:13px">
+    <div class="grid2">${fld("Amount (LKR)", "amt", a ? a.amt : "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Date", "date", a ? a.date : todayISO(), 'type="date" required')}</div>
+    ${fld("Type", "cat", a ? a.cat : "", `list="accCats" required placeholder="Choose or type"`)}<datalist id="accCats">${list.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+    ${fld("Note (optional)", "note", a ? a.note || "" : "")}
+    <div class="actions">${a ? `<button type="button" class="danger" data-act="delAcc" data-id="${esc(id)}">Delete</button>` : `<button type="button" data-act="close">Cancel</button>`}<button class="primary">Save</button></div></form>`);
+  $("#f").onsubmit = e => { e.preventDefault();
+    const data = { kind, amt: +$("#amt").value, date: $("#date").value, cat: $("#cat").value.trim(), note: $("#note").value.trim(), by: ME.name };
+    if (!a) data.ts = Date.now();
+    fire(a ? db.doc("accounts/" + id).update(data) : db.collection("accounts").add(data), kind === "in" ? "Income saved" : "Expense saved"); closeModal();
+  };
+}
 
 /* ============ sheets (print / view) ============ */
 function viewSheets() { return {
@@ -960,6 +1021,12 @@ document.addEventListener("click", e => {
       fire(db.doc("loans/" + id).update({ ["pay." + t.dataset.pid + ".void"]: true, ["pay." + t.dataset.pid + ".voidTs"]: Date.now() }), "Repayment voided");
       setTimeout(() => openLoan(id), 150);
     },
+    newAcc: () => openAccForm(t.dataset.kind), editAcc: () => openAccForm(null, id),
+    delAcc: () => {
+      if (!t.dataset.armed) { t.dataset.armed = 1; t.textContent = "Tap again to delete"; setTimeout(() => { if (t.isConnected) { delete t.dataset.armed; t.textContent = "Delete"; } }, 3000); return; }
+      fire(db.doc("accounts/" + id).delete(), "Entry deleted"); closeModal();
+    },
+    csvAcc: () => { const rows = views.accounts.rows(); if (!rows.length) { toast("Nothing to download"); return; } saveCsv(`accounts-${F.accounts.from}-to-${F.accounts.to}.csv`, [["Date", "Type", "Category", "Note", "Amount", "Entered by"], ...rows.map(a => [a.date, a.kind === "in" ? "Income" : "Expense", a.cat || "", a.note || "", a.amt, a.by || ""])]); },
     printSheet: () => window.print(),
     csvSheet: () => { const rows = views.sheets.csvRows(); if (rows.length < 2) { toast("Nothing to download"); return; } saveCsv(`${F.sheets.kind === "np" ? "np-sheet" : "collection-sheet"}-${F.sheets.date}.csv`, rows); },
     csvNp: () => saveCsv(`not-paid-${F.reports.asof}.csv`, [["Center", "Customer", "Loan no", "Phone", "Missed installments", "Arrears", "Balance", "Last paid"], ...views.reports.npRows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, S.customers[x.l.customerId]?.phone || "", x.c.missed, Math.round(x.c.arrears), Math.round(x.c.balance), x.c.lastPaid])]),
