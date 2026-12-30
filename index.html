@@ -80,6 +80,8 @@ tfoot td{font-weight:700;background:var(--surface2)}
 .chip.overdue{background:var(--bad-soft);color:var(--bad)}
 .chip.settled{background:var(--surface2);color:var(--muted)}
 .chip.due{background:var(--accent-soft);color:var(--accent)}
+tr.pd td{background:var(--good-soft)}
+tr.pp td{background:var(--warn-soft)}
 .empty{padding:26px 14px;text-align:center;color:var(--muted)}
 .spark{display:flex;align-items:flex-end;gap:4px;height:120px;padding:8px 10px 0;background:var(--surface);border:1px solid var(--line);border-radius:8px;position:relative}
 .spark .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
@@ -477,7 +479,7 @@ function viewCollections() { return {
     r.innerHTML = `<div class="bar">
       <label class="f">Date<input type="date" data-k="date" value="${esc(f.date)}"></label>
       ${centerSelect("center")}
-      <label class="f">Show<select data-k="show"><option value="due">Due on this date and in arrears</option><option value="dueonly">Due on this date only</option><option value="arrears">In arrears only</option><option value="all">All active loans</option></select></label>
+      <label class="f">Show<select data-k="show"><option value="due">Due on this date and in arrears</option><option value="dueonly">Due on this date only</option><option value="arrears">In arrears only</option><option value="pending">Not collected yet</option><option value="done">Collected (paid)</option><option value="all">All active loans</option></select></label>
       <button data-act="csvColl">Download CSV</button></div><div id="res"></div>`;
     $("[data-k=show]", r).value = f.show;
   },
@@ -491,6 +493,8 @@ function viewCollections() { return {
       if (f.show === "all") return true;
       if (f.show === "dueonly") return x.due;
       if (f.show === "arrears") return x.c.arrears > 0;
+      if (f.show === "pending") return (x.due || x.c.arrears > 0) && !x.got;
+      if (f.show === "done") return x.got > 0;
       return x.due || x.c.arrears > 0 || x.got > 0;
     }).sort((x, y) => centerName(centerOf(x.l)).localeCompare(centerName(centerOf(y.l))) || custName(x.l.customerId).localeCompare(custName(y.l.customerId)));
   },
@@ -500,10 +504,11 @@ function viewCollections() { return {
     const dueRows = rows.filter(x => x.due);
     res.innerHTML = `<div class="tiles">
       <div class="tile"><div class="k">Due on ${esc(fmtShort(d))}</div><div class="v">${money(sum(dueRows.map(x => x.l.installment)))}</div><div class="s">${dueRows.length} loans</div></div>
-      <div class="tile"><div class="k">Collected</div><div class="v">${money(sum(rows.map(x => x.got)))}</div><div class="s">${rows.filter(x => x.got > 0).length} payments</div></div>
+      <div class="tile"><div class="k">Collected</div><div class="v">${money(sum(rows.map(x => x.got)))}</div><div class="s">${rows.filter(x => x.got > 0).length} paid · ${rows.filter(x => (x.due || x.c.arrears > 0) && !x.got).length} still to collect</div></div>
       <div class="tile ${sum(rows.map(x => x.c.arrears)) ? "alert" : ""}"><div class="k">Arrears in list</div><div class="v">${money(sum(rows.map(x => x.c.arrears)))}</div></div></div>
       <div class="tbl"><table><thead><tr><th>Customer</th><th>Center</th><th class="num">Installment</th><th class="num">Arrears</th><th class="num">Collected</th><th></th></tr></thead><tbody>
-      ${rows.length ? rows.map(x => `<tr><td>${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} · ${x.l.type === "daily" ? "Daily" : "Weekly"} ${x.due ? '<span class="chip due">Due</span>' : ""}</span></td><td>${esc(centerName(centerOf(x.l)))}</td><td class="num">${fmt(x.l.installment)}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${x.got ? fmt(x.got) : "-"}</td><td class="num"><button class="sm primary" data-act="collect" data-id="${esc(x.l.id)}" data-date="${esc(d)}" ${wBtn()}>Collect</button></td></tr>`).join("") : `<tr><td colspan="6">${empty("Nothing to collect for these filters")}</td></tr>`}
+      ${rows.length ? rows.map(x => { const full = x.got > 0 && (x.got >= x.l.installment || x.c.balance <= 0), part = x.got > 0 && !full;
+      return `<tr class="${full ? "pd" : part ? "pp" : ""}"><td>${full ? "✓ " : ""}${esc(custName(x.l.customerId))}<span class="sub">${esc(x.l.no)} · ${x.l.type === "daily" ? "Daily" : "Weekly"} ${full ? '<span class="chip ok">✓ Paid</span>' : part ? '<span class="chip behind">✓ Part paid</span>' : x.due ? '<span class="chip due">Due</span>' : ""}</span></td><td>${esc(centerName(centerOf(x.l)))}</td><td class="num">${fmt(x.l.installment)}</td><td class="num">${red(x.c.arrears)}</td><td class="num">${x.got ? fmt(x.got) : "-"}</td><td class="num"><button class="sm primary" data-act="collect" data-id="${esc(x.l.id)}" data-date="${esc(d)}" ${wBtn()}>${x.got ? "Collect more" : "Collect"}</button></td></tr>`; }).join("") : `<tr><td colspan="6">${empty("Nothing to collect for these filters")}</td></tr>`}
       </tbody></table></div>`;
   }
 }; }
