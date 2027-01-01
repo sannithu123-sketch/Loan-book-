@@ -95,6 +95,24 @@ tr.pp td{background:var(--warn-soft)}
 .panel .body{padding:15px;display:grid;gap:13px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (max-width:480px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:visible;border:0;margin-bottom:12px}
+  nav a{text-align:center;padding:9px 4px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:13px;white-space:normal}
+  nav a[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent)}
+  .tbl.card{background:none;border:0;overflow:visible}
+  .tbl.card table,.tbl.card tbody,.tbl.card tfoot,.tbl.card tr,.tbl.card td{display:block;width:100%}
+  .tbl.card thead{display:none}
+  .tbl.card tr{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:6px 12px}
+  .tbl.card tfoot tr{background:var(--surface2)}
+  .tbl.card td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border:0;padding:4px 0;text-align:right;background:none!important;white-space:normal}
+  .tbl.card td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:600;text-align:left;flex:none}
+  .tbl.card td:first-child{display:block;text-align:left;font-weight:700;font-size:15px;padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .tbl.card td:first-child::before,.tbl.card td[data-label=""]::before{content:none}
+  .tbl.card td[data-label=""]{justify-content:flex-end}
+  .tbl.card tr.pd{background:var(--good-soft)}
+  .tbl.card tr.pp{background:var(--warn-soft)}
+  .tbl.card td .sub{text-align:left}
+}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}
 .kv div{background:var(--surface2);border-radius:6px;padding:8px 10px;min-width:0}
 .kv b{display:block;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -214,7 +232,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = fal
 const store = { get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
 /* ============ session / roles ============ */
-const ME = { user: null, role: "", name: "" };
+const ME = { user: null, role: "", name: "", centers: [] };
 const APPROVED = ["admin", "staff", "viewer"];
 const canWrite = () => ["admin", "staff"].includes(ME.role);
 const isAdmin = () => ME.role === "admin";
@@ -223,6 +241,15 @@ const aBtn = () => isAdmin() ? "" : "disabled";
 
 /* ============ state ============ */
 const S = { centers: {}, customers: {}, loans: {}, accounts: {} };
+const RAW = { centers: {}, customers: {}, loans: {} };
+const scoped = () => ME.role !== "admin" && ME.centers.length > 0;
+function applyScope() {
+  if (!scoped()) { S.centers = RAW.centers; S.customers = RAW.customers; S.loans = RAW.loans; return; }
+  const ok = new Set(ME.centers), pick = (o, f) => Object.fromEntries(Object.entries(o).filter(([id, x]) => f(id, x)));
+  S.centers = pick(RAW.centers, id => ok.has(id));
+  S.customers = pick(RAW.customers, (id, c) => ok.has(c.centerId));
+  S.loans = pick(RAW.loans, (id, l) => ok.has((RAW.customers[l.customerId] || {}).centerId || l.centerId));
+}
 const confirmed = { centers: false, customers: false, loans: false };
 const pending = { centers: false, customers: false, loans: false, users: false };
 let unsubs = [], USERS = {}, usersWatched = false, accWatched = false;
@@ -333,7 +360,7 @@ function waitScreen(title, text) {
 
 let meUnsub = null, appStarted = false;
 auth.onAuthStateChanged(user => {
-  ME.user = user; ME.role = ""; ME.name = "";
+  ME.user = user; ME.role = ""; ME.name = ""; ME.centers = [];
   meUnsub && meUnsub(); meUnsub = null; stopApp();
   if (!user) { authScreen("login"); return; }
   waitScreen("Loading", "Checking your account...");
@@ -345,7 +372,7 @@ auth.onAuthStateChanged(user => {
       return;
     }
     const d = snap.data(); const was = ME.role;
-    ME.role = d.role || "pending"; ME.name = d.name || user.email;
+    ME.role = d.role || "pending"; ME.name = d.name || user.email; ME.centers = Array.isArray(d.centers) ? d.centers : []; applyScope();
     if (APPROVED.includes(ME.role)) { if (!appStarted) startApp(); else { renderHeader(); schedule(); } }
     else { stopApp(); waitScreen(ME.role === "pending" ? "Waiting for approval" : "No access", ME.role === "pending" ? "Your account was created. Ask the admin to approve it, then open this page again." : "The admin has turned off your access."); }
   }, err => waitScreen("Cannot load account", "Error: " + (err.code || "unknown") + ". Check your internet and try again."));
@@ -359,7 +386,7 @@ function startApp() {
   for (const name of ["centers", "customers", "loans"]) {
     unsubs.push(db.collection(name).onSnapshot(snap => {
       const m = {}; snap.docs.forEach(d => m[d.id] = d.data());
-      S[name] = m; pending[name] = snap.metadata.hasPendingWrites;
+      RAW[name] = m; applyScope(); pending[name] = snap.metadata.hasPendingWrites;
       if (!snap.metadata.fromCache) confirmed[name] = true;
       updateSync(); schedule();
     }, err => { $("#banner").innerHTML = '<div class="banner">Cannot read ' + name + " (" + esc(err.code) + ")</div>"; }));
@@ -380,12 +407,12 @@ function watchAccounts() {
 }
 function stopApp() {
   unsubs.forEach(u => u()); unsubs = []; appStarted = false; usersWatched = false; accWatched = false;
-  S.centers = {}; S.customers = {}; S.loans = {}; S.accounts = {}; USERS = {};
+  RAW.centers = {}; RAW.customers = {}; RAW.loans = {}; S.centers = {}; S.customers = {}; S.loans = {}; S.accounts = {}; USERS = {};
   Object.keys(confirmed).forEach(k => confirmed[k] = false);
   $("#banner").innerHTML = ""; closeModal();
 }
 function renderHeader() {
-  $("#me").textContent = `${ME.name} (${ME.role})`;
+  $("#me").textContent = `${ME.name} (${ME.role}${scoped() ? ", " + ME.centers.length + (ME.centers.length === 1 ? " center" : " centers") : ""})`;
   $("#staffTab").hidden = !isAdmin(); $("#accTab").hidden = !isAdmin();
   if (isAdmin() && !accWatched) { accWatched = true; watchAccounts(); }
   if (isAdmin() && !usersWatched) { usersWatched = true; watchUsers(); }
@@ -394,7 +421,16 @@ function renderHeader() {
 /* ============ routing ============ */
 const views = { dashboard: viewDashboard(), collections: viewCollections(), loans: viewLoans(), customers: viewCustomers(), centers: viewCenters(), reports: viewReports(), sheets: viewSheets(), accounts: viewAccounts(), staff: viewStaff() };
 let current = "dashboard", raf = 0;
-function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!appStarted) return; refreshCenterSelects(); views[current].update(); }); }
+function labelTables() {
+  document.querySelectorAll("#view table").forEach(t => {
+    if (t.closest(".psheet") || t.closest("#modal")) return;
+    const heads = [...t.querySelectorAll("thead th")].map(h => h.textContent.trim());
+    if (!heads.length) return;
+    t.parentElement.classList.add("card");
+    t.querySelectorAll("tbody tr,tfoot tr").forEach(tr => [...tr.children].forEach((td, i) => { if (td.colSpan > 1) return; td.dataset.label = heads[i] || ""; }));
+  });
+}
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!appStarted) return; refreshCenterSelects(); views[current].update(); labelTables(); }); }
 function route() {
   if (!appStarted) return;
   const h = (location.hash || "#dashboard").slice(1);
@@ -403,7 +439,7 @@ function route() {
   const root = $("#view");
   views[current].mount(root);
   root.oninput = e => { const k = e.target.dataset.k; if (k) { F[current][k] = e.target.value; views[current].update(); } };
-  refreshCenterSelects(); views[current].update();
+  refreshCenterSelects(); views[current].update(); labelTables();
 }
 window.addEventListener("hashchange", route);
 let _title = document.title;
@@ -765,13 +801,13 @@ function viewSheets() { return {
 
 /* ============ staff (admin only) ============ */
 function viewStaff() { return {
-  mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: view customers and balances, add customers and loans, record repayments. Cannot edit, delete or void. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
+  mount(r) { r.innerHTML = `<h2 style="margin-bottom:8px">Staff and access</h2><div class="note" style="margin-bottom:10px">New people create an account on the sign in page. They stay "pending" until you choose a role here.<br><b>Admin</b>: everything. <b>Staff</b>: view customers and balances, add customers and loans, record repayments. Cannot edit, delete or void. Use the Centers button to limit a person to certain centers. <b>Viewer</b>: look only (for management). <b>Off</b>: no access.</div><div id="res"></div>`; },
   update() {
     const res = $("#res"); if (!res) return;
     if (res.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
     const rows = Object.entries(USERS).sort((a, b) => (a[1].role === "pending" ? 0 : 1) - (b[1].role === "pending" ? 0 : 1) || (a[1].name || "").localeCompare(b[1].name || ""));
-    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Person</th><th>Role</th><th></th></tr></thead><tbody>
-      ${rows.map(([id, u]) => `<tr><td>${esc(u.name)}<span class="sub">${esc(u.email)}</span></td><td><select data-uid="${esc(id)}" ${id === ME.user.uid ? "disabled" : ""}>${[["pending", "Pending"], ["viewer", "Viewer"], ["staff", "Staff"], ["admin", "Admin"], ["off", "Off"]].map(([v, l]) => `<option value="${v}" ${u.role === v ? "selected" : ""}>${l}</option>`).join("")}</select></td><td class="num">${id === ME.user.uid ? '<span class="muted">You</span>' : `<button class="sm primary" data-act="saveRole" data-id="${esc(id)}">Save</button>`}</td></tr>`).join("")}
+    res.innerHTML = `<div class="tbl"><table><thead><tr><th>Person</th><th>Role</th><th>Centers</th><th></th></tr></thead><tbody>
+      ${rows.map(([id, u]) => `<tr><td>${esc(u.name)}<span class="sub">${esc(u.email)}</span></td><td><select data-uid="${esc(id)}" ${id === ME.user.uid ? "disabled" : ""}>${[["pending", "Pending"], ["viewer", "Viewer"], ["staff", "Staff"], ["admin", "Admin"], ["off", "Off"]].map(([v, l]) => `<option value="${v}" ${u.role === v ? "selected" : ""}>${l}</option>`).join("")}</select></td><td>${u.role === "admin" ? "All" : `<button class="sm" data-act="staffCenters" data-id="${esc(id)}">${Array.isArray(u.centers) && u.centers.length ? u.centers.length + " selected" : "All centers"}</button>`}</td><td class="num">${id === ME.user.uid ? '<span class="muted">You</span>' : `<button class="sm primary" data-act="saveRole" data-id="${esc(id)}">Save</button>`}</td></tr>`).join("")}
       </tbody></table></div>`;
   }
 }; }
@@ -814,7 +850,7 @@ function openCustForm(id, centerId) {
   $("#f").onsubmit = e => { e.preventDefault();
     const data = { name: $("#name").value.trim(), nic: $("#nic").value.trim(), phone: $("#phone").value.trim(), centerId: $("#center").value, group: $("#group").value.trim(), address: $("#address").value.trim() };
     if (id) fire(db.doc("customers/" + id).update(data), "Customer saved");
-    else { data.no = nextNo("CLN", Object.values(S.customers).map(x => x.no)); fire(db.collection("customers").add(data), "Customer saved"); }
+    else { data.no = nextNo("CLN", Object.values(RAW.customers).map(x => x.no)); fire(db.collection("customers").add(data), "Customer saved"); }
     closeModal();
   };
 }
@@ -835,7 +871,7 @@ function openLoanForm(loanId, custId) {
   const custs = Object.entries(S.customers).sort((a, b) => a[1].name.localeCompare(b[1].name));
   openModal(loanId ? "Edit loan" : "New loan", `<form id="f" style="display:grid;gap:13px">
     <label class="f">Customer<select id="cust" required ${loanId ? "disabled" : ""}><option value="">Choose a customer</option>${custs.map(([id, c]) => `<option value="${esc(id)}" ${id === l.customerId ? "selected" : ""}>${esc(c.name)} ${esc(c.nic || "")} (${esc(centerName(c.centerId))})</option>`).join("")}</select></label>
-    <div class="grid2"><label class="f">Repayment<select id="type"><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>${fld("Loan number", "no", l.no || nextNo("LN", Object.values(S.loans).map(x => x.no)), "required")}</div>
+    <div class="grid2"><label class="f">Repayment<select id="type"><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>${fld("Loan number", "no", l.no || nextNo("LN", Object.values(RAW.loans).map(x => x.no)), "required")}</div>
     <div class="grid2">${fld("Amount given (LKR)", "principal", l.principal ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Interest, flat % (optional)", "rate", "", 'type="number" min="0" step="any" inputmode="decimal"')}</div>
     <div class="grid2">${fld("Total to repay (LKR)", "total", l.total ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Number of installments", "count", l.count, 'type="number" min="1" step="1" inputmode="numeric" required')}</div>
     <div class="grid2">${fld("Installment (LKR)", "inst", l.installment ?? "", 'type="number" min="1" step="any" inputmode="decimal" required')}${fld("Loan date", "start", l.startDate, 'type="date" required')}</div>
@@ -1060,6 +1096,17 @@ document.addEventListener("click", e => {
       fire(db.doc("accounts/" + id).delete(), "Entry deleted"); closeModal();
     },
     csvAcc: () => { const rows = views.accounts.rows(); if (!rows.length) { toast("Nothing to download"); return; } saveCsv(`accounts-${F.accounts.from}-to-${F.accounts.to}.csv`, [["Date", "Type", "Category", "Note", "Amount", "Entered by"], ...rows.map(a => [a.date, a.kind === "in" ? "Income" : "Expense", a.cat || "", a.note || "", a.amt, a.by || ""])]); },
+    staffCenters: () => {
+      const u = USERS[id]; if (!u) return; const sel = new Set(Array.isArray(u.centers) ? u.centers : []);
+      const list = Object.entries(RAW.centers).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
+      openModal("Centers for " + (u.name || "staff"), `<div style="display:grid;gap:12px"><div class="note">Tick the centers this person can see and record repayments for. Leave all unticked to allow every center.</div>
+        ${list.length ? list.map(([cid, c]) => `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="cchk" value="${esc(cid)}" ${sel.has(cid) ? "checked" : ""} style="width:auto;min-height:0"> ${esc(c.name)}${c.code ? ` <span class="muted">(${esc(c.code)})</span>` : ""}</label>`).join("") : empty("No centers yet")}
+        <div class="actions"><button data-act="close">Cancel</button><button class="primary" data-act="saveStaffCenters" data-id="${esc(id)}">Save</button></div></div>`);
+    },
+    saveStaffCenters: () => {
+      const arr = [...document.querySelectorAll("#mBody .cchk:checked")].map(x => x.value);
+      fire(db.doc("users/" + id).update({ centers: arr }), "Centers saved"); closeModal();
+    },
     printSheet: () => window.print(),
     csvSheet: () => { const rows = views.sheets.csvRows(); if (rows.length < 2) { toast("Nothing to download"); return; } saveCsv(`${F.sheets.kind === "np" ? "np-sheet" : F.sheets.kind === "rep" ? "repayment-sheet" : "collection-sheet"}-${F.sheets.date}.csv`, rows); },
     csvNp: () => saveCsv(`not-paid-${F.reports.asof}.csv`, [["Center", "Customer", "Loan no", "Phone", "Missed installments", "Arrears", "Balance", "Last paid"], ...views.reports.npRows().map(x => [centerName(centerOf(x.l)), custName(x.l.customerId), x.l.no, S.customers[x.l.customerId]?.phone || "", x.c.missed, Math.round(x.c.arrears), Math.round(x.c.balance), x.c.lastPaid])]),
